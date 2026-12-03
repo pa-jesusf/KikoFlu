@@ -344,6 +344,7 @@
   "repeatMode": "Repeat Mode",
   "repeatOff": "Off",
   "repeatOne": "Single",
+  "repeatShuffle": "Shuffle Playlist",
   "repeatAll": "All",
   "addMark": "Add Mark",
   "viewDetail": "View Detail",

@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:smtc_windows/smtc_windows.dart';
 
 import '../models/audio_track.dart';
+import '../models/playback_repeat_mode.dart';
 import '../models/audio_gain_settings.dart';
 import 'cache_service.dart';
 import 'caching_stream_audio_source.dart';
@@ -29,7 +30,7 @@ class AudioPlayerService {
   static AudioPlayerService get instance =>
       _instance ??= AudioPlayerService._();
 
-  AudioPlayerService._() {
+  AudioPlayerService._() : _shuffleRandom = math.Random() {
     if (Platform.isAndroid) {
       _androidLoudnessEnhancer = AndroidLoudnessEnhancer();
       _player = AudioPlayer(
@@ -46,7 +47,8 @@ class AudioPlayerService {
   AudioPlayerService.forTesting(
     AudioPlayer player, {
     List<AudioTrack> queue = const [],
-  }) {
+    math.Random? shuffleRandom,
+  }) : _shuffleRandom = shuffleRandom ?? math.Random() {
     _player = player;
     _queue.addAll(queue);
     _setupPlayerListeners();
@@ -58,7 +60,9 @@ class AudioPlayerService {
   final List<AudioTrack> _queue = [];
   int _currentIndex = 0;
   AudioHandler? _audioHandler;
-  LoopMode _appLoopMode = LoopMode.off; // Track loop mode at app level
+  PlaybackRepeatMode _repeatMode = PlaybackRepeatMode.off;
+  final List<int> _shuffleOrder = [];
+  final math.Random _shuffleRandom;
   String? _tempPlaybackFilePath; // 临时音频副本路径，用于规避字幕冲突
   Directory? _tempAudioDirectory;
   bool _isSwitchingTrack = false; // Flag to indicate track switching state
@@ -389,6 +393,7 @@ class AudioPlayerService {
     _queue.clear();
     _queue.addAll(tracks);
     _currentIndex = startIndex.clamp(0, tracks.length - 1);
+    _shuffleOrder.clear();
 
     _queueController.add(List.from(_queue));
 
@@ -405,6 +410,7 @@ class AudioPlayerService {
 
   Future<void> clearQueue() async {
     _queue.clear();
+    _shuffleOrder.clear();
     _currentIndex = 0;
     _queueController.add(const []);
     _currentTrackController.add(null);
@@ -635,7 +641,11 @@ class AudioPlayerService {
       final pauseGeneration = _pauseGeneration;
       _trackEndController.add(null);
       if (pauseGeneration != _pauseGeneration) return;
-      if (_appLoopMode == LoopMode.one) {
+      final nextIndex = _adjacentIndex(
+        1,
+        wrap: _repeatMode == PlaybackRepeatMode.all,
+      );
+      if (_repeatMode == PlaybackRepeatMode.one) {
         // Single track repeat - replay current track
         // macOS: Reset completion flag before replaying to allow next completion detection
         if (Platform.isMacOS) {
@@ -644,12 +654,8 @@ class AudioPlayerService {
         await seek(Duration.zero);
         if (pauseGeneration != _pauseGeneration) return;
         unawaited(play());
-      } else if (_currentIndex < _queue.length - 1) {
-        // Has next track - play it
-        await _switchToIndexAndPlay(_currentIndex + 1);
-      } else if (_appLoopMode == LoopMode.all && _queue.isNotEmpty) {
-        // List repeat - go back to first track
-        await _switchToIndexAndPlay(0);
+      } else if (nextIndex != null) {
+        await _switchToIndexAndPlay(nextIndex);
       } else {
         // A naturally completed non-looping queue must not reappear next launch.
         _sessionCompleted = true;
@@ -669,14 +675,15 @@ class AudioPlayerService {
   void _maybePreloadNextTrack(Duration position, Duration? duration) {
     final threshold = _preloadThreshold;
     if (threshold == null || threshold <= Duration.zero) return;
-    if (_appLoopMode == LoopMode.one) return;
+    if (_repeatMode == PlaybackRepeatMode.one) return;
     if (duration == null || duration <= Duration.zero) return;
 
     final remaining = duration - position;
     if (remaining > threshold) return;
 
-    if (!hasNext) return;
-    final nextTrack = _queue[_currentIndex + 1];
+    final nextIndex = _adjacentIndex(1);
+    if (nextIndex == null || nextIndex == _currentIndex) return;
+    final nextTrack = _queue[nextIndex];
 
     final hash = nextTrack.hash;
     final url = nextTrack.url;
@@ -851,8 +858,9 @@ class AudioPlayerService {
   }
 
   Future<void> skipToNext() async {
-    if (_queue.isNotEmpty && _currentIndex < _queue.length - 1) {
-      await _switchToIndexAndPlay(_currentIndex + 1);
+    final nextIndex = _adjacentIndex(1);
+    if (nextIndex != null) {
+      await _switchToIndexAndPlay(nextIndex);
     } else {
       // No next track available
       throw Exception('没有下一首可播放');
@@ -860,8 +868,9 @@ class AudioPlayerService {
   }
 
   Future<void> skipToPrevious() async {
-    if (_queue.isNotEmpty && _currentIndex > 0) {
-      await _switchToIndexAndPlay(_currentIndex - 1);
+    final previousIndex = _adjacentIndex(-1);
+    if (previousIndex != null) {
+      await _switchToIndexAndPlay(previousIndex);
     } else {
       // No previous track available
       throw Exception('没有上一首可播放');
@@ -897,6 +906,7 @@ class AudioPlayerService {
         : null;
 
     _queue.removeAt(index);
+    _shuffleOrder.clear();
     _queueController.add(List.from(_queue));
 
     if (_queue.isEmpty) {
@@ -948,6 +958,7 @@ class AudioPlayerService {
 
     final track = _queue.removeAt(oldIndex);
     _queue.insert(newIndex, track);
+    _shuffleOrder.clear();
 
     if (currentTrackId != null) {
       final updatedIndex = _queue.indexWhere(
@@ -995,6 +1006,7 @@ class AudioPlayerService {
     }
 
     if (appended) {
+      _shuffleOrder.clear();
       _queueController.add(List.from(_queue));
       await persistPlaybackSession();
     }
@@ -1171,20 +1183,32 @@ class AudioPlayerService {
   List<AudioTrack> get queue => List.unmodifiable(_queue);
   int get currentIndex => _currentIndex;
 
-  bool get hasNext => _currentIndex < _queue.length - 1;
-  bool get hasPrevious => _currentIndex > 0;
+  bool get hasNext => _adjacentIndex(1) != null;
+  bool get hasPrevious => _adjacentIndex(-1) != null;
 
-  // Audio settings
-  Future<void> setRepeatMode(LoopMode mode) async {
-    // Store the mode at app level
-    _appLoopMode = mode;
-    // Always keep the player's loop mode off to prevent single-track looping
-    // We handle all repeat logic in the app layer via playerStateStream listener
-    await _player.setLoopMode(LoopMode.off);
+  int? _adjacentIndex(int offset, {bool wrap = false}) {
+    if (_queue.isEmpty) return null;
+
+    if (_repeatMode == PlaybackRepeatMode.shuffle) {
+      if (_shuffleOrder.isEmpty) {
+        _shuffleOrder.addAll(List.generate(_queue.length, (index) => index));
+        _shuffleOrder.shuffle(_shuffleRandom);
+      }
+      final position = _shuffleOrder.indexOf(_currentIndex);
+      return _shuffleOrder[(position + offset) % _shuffleOrder.length];
+    }
+
+    final index = _currentIndex + offset;
+    if (wrap) return index % _queue.length;
+    return index >= 0 && index < _queue.length ? index : null;
   }
 
-  Future<void> setShuffleMode(bool enabled) async {
-    await _player.setShuffleModeEnabled(enabled);
+  // just_audio loads one source at a time. Queue repeat and shuffle are
+  // handled here so manual skips, completion, and preloading use one order.
+  Future<void> setRepeatMode(PlaybackRepeatMode mode) async {
+    await _player.setLoopMode(LoopMode.off);
+    if (_repeatMode != mode) _shuffleOrder.clear();
+    _repeatMode = mode;
   }
 
   Future<void> setVolume(double volume) async {

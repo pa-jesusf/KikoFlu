@@ -252,6 +252,7 @@
   "repeatMode": "循環模式",
   "repeatOff": "關閉",
   "repeatOne": "單曲",
+  "repeatShuffle": "清單隨機播放",
   "repeatAll": "清單",
   "addMark": "新增標記",
   "viewDetail": "檢視詳情",

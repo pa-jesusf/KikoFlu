@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:kikoeru_flutter/src/models/audio_track.dart';
+import 'package:kikoeru_flutter/src/models/playback_repeat_mode.dart';
 import 'package:kikoeru_flutter/src/providers/audio_provider.dart';
 import 'package:kikoeru_flutter/src/services/audio_player_service.dart';
 
@@ -33,6 +35,10 @@ class _Player extends Fake implements AudioPlayer {
   PlayerState get playerState => PlayerState(playing, processingState);
   @override
   Stream<PlayerState> get playerStateStream => states.stream;
+  @override
+  Duration get position => Duration.zero;
+  @override
+  Duration get duration => const Duration(minutes: 10);
   @override
   Stream<Duration> get positionStream => const Stream.empty();
   @override
@@ -85,7 +91,8 @@ class _Player extends Fake implements AudioPlayer {
 
 // Keep persistence out of these tests while exercising the real playback logic.
 class _Service extends AudioPlayerService {
-  _Service(super.player, {required super.queue}) : super.forTesting();
+  _Service(super.player, {required super.queue, super.shuffleRandom})
+    : super.forTesting();
 
   @override
   Future<void> persistPlaybackPosition() async {}
@@ -94,7 +101,7 @@ class _Service extends AudioPlayerService {
 }
 
 void main() {
-  for (final mode in LoopMode.values) {
+  for (final mode in PlaybackRepeatMode.values) {
     testWidgets('normal playback still advances or repeats in $mode', (
       tester,
     ) async {
@@ -104,8 +111,8 @@ void main() {
       player.complete();
       await tester.pump();
       expect(player.plays, 1);
-      expect(player.seeks, mode == LoopMode.one ? 1 : 0);
-      expect(player.loads, mode == LoopMode.one ? 0 : 1);
+      expect(player.seeks, mode == PlaybackRepeatMode.one ? 1 : 0);
+      expect(player.loads, mode == PlaybackRepeatMode.one ? 0 : 1);
       await service.dispose();
     });
 
@@ -135,6 +142,42 @@ void main() {
       await service.dispose();
     });
   }
+
+  testWidgets('shuffle visits the whole queue before repeating', (
+    tester,
+  ) async {
+    const third = AudioTrack(
+      id: '3',
+      title: 'Third',
+      url: 'https://example.test/3',
+    );
+    final player = _Player();
+    final service = _Service(
+      player,
+      queue: [_first, _second, third],
+      shuffleRandom: Random(0),
+    );
+    await service.setRepeatMode(PlaybackRepeatMode.shuffle);
+
+    await service.skipToNext();
+    expect(service.currentTrack, third);
+    await service.skipToPrevious();
+    expect(service.currentTrack, _first);
+
+    player.complete();
+    await tester.pump();
+    expect(service.currentTrack, third);
+    await service.skipToNext();
+    expect(service.currentTrack, _second);
+    await service.skipToNext();
+    expect(service.currentTrack, _first);
+    expect(service.queue, [_first, _second, third]);
+
+    await service.setRepeatMode(PlaybackRepeatMode.off);
+    await service.skipToNext();
+    expect(service.currentTrack, _second);
+    await service.dispose();
+  });
 
   testWidgets(
     'timer pause during next-track loading is not undone by autoplay',
@@ -170,7 +213,7 @@ void main() {
       pause: service.pause,
       now: tester.binding.clock.now,
     );
-    await service.setRepeatMode(LoopMode.one);
+    await service.setRepeatMode(PlaybackRepeatMode.one);
     timer.setTimer(const Duration(seconds: 5));
     player.complete();
     await tester.pump();

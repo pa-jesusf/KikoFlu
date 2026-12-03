@@ -1434,6 +1434,12 @@ abstract class S {
   /// **'Single'**
   String get repeatOne;
 
+  /// No description provided for @repeatShuffle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle Playlist'**
+  String get repeatShuffle;
+
   /// No description provided for @repeatAll.
   ///
   /// In en, this message translates to:
