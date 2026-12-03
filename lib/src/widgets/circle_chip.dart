@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../models/search_type.dart';
 import 'metadata_search_chip.dart';
 
 class CircleChip extends StatelessWidget {
@@ -31,11 +32,16 @@ class CircleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final circleLabel = S.of(context).searchTypeCircle;
     return MetadataSearchChip(
       label: circleName,
-      searchKeyword: circleName,
-      searchTypeLabel: S.of(context).searchTypeCircle,
-      searchParams: {'circleId': circleId, 'circleName': circleName},
+      searchKeyword: circleSearchKeyword(circleName),
+      searchTypeLabel: circleLabel,
+      searchParams: {
+        'conditions': [
+          {'type': circleLabel, 'value': circleName},
+        ],
+      },
       chipTone: MetadataChipTone.secondary,
       onDeleted: onDeleted,
       onTap: onTap,
