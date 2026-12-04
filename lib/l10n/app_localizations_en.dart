@@ -729,6 +729,9 @@ class SEn extends S {
   String get repeatOne => 'Single';
 
   @override
+  String get repeatShuffle => 'Shuffle Playlist';
+
+  @override
   String get repeatAll => 'All';
 
   @override

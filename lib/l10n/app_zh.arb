@@ -252,6 +252,7 @@
   "repeatMode": "循环模式",
   "repeatOff": "关闭",
   "repeatOne": "单曲",
+  "repeatShuffle": "列表乱序",
   "repeatAll": "列表",
   "addMark": "添加标记",
   "viewDetail": "查看详情",

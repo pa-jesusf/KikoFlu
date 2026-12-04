@@ -714,6 +714,9 @@ class SJa extends S {
   String get repeatOne => '1曲リピート';
 
   @override
+  String get repeatShuffle => 'リストシャッフル';
+
+  @override
   String get repeatAll => '全曲リピート';
 
   @override

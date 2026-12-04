@@ -20,6 +20,11 @@ enum SearchType {
   }
 }
 
+String circleSearchKeyword(String name, {bool isExclude = false}) {
+  final prefix = isExclude ? '-' : '';
+  return '\$$prefix${SearchType.circle.value}:$name\$';
+}
+
 enum AgeRating {
   all('', '全部'),
   general('general', '全年龄'),
@@ -83,7 +88,7 @@ class SearchCriteria {
       parts.add('\$tag:$tag\$');
     }
     if (circle != null && circle!.isNotEmpty) {
-      parts.add('\$circle:$circle\$');
+      parts.add(circleSearchKeyword(circle!));
     }
     if (va != null && va!.isNotEmpty) {
       parts.add('\$va:$va\$');

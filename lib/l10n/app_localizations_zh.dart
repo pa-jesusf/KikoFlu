@@ -712,6 +712,9 @@ class SZh extends S {
   String get repeatOne => '单曲';
 
   @override
+  String get repeatShuffle => '列表乱序';
+
+  @override
   String get repeatAll => '列表';
 
   @override
@@ -4349,6 +4352,9 @@ class SZhHant extends SZh {
 
   @override
   String get repeatOne => '單曲';
+
+  @override
+  String get repeatShuffle => '清單隨機播放';
 
   @override
   String get repeatAll => '清單';
