@@ -1,3 +1,5 @@
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
 class SubtitleLibraryTree {
   const SubtitleLibraryTree._();
 
@@ -5,6 +7,26 @@ class SubtitleLibraryTree {
     final paths = <String>{};
     _collectPathsInto(items, paths);
     return paths;
+  }
+
+  /// Capture the selected kind before asking for deletion. Descendants of a
+  /// selected directory are already covered by its recursive delete.
+  static Map<String, bool> deletionTargets(
+    List<Map<String, dynamic>> items, Set<String> selection,
+  ) {
+    final targets = <String, bool>{};
+    void visit(List<Map<String, dynamic>> nodes) {
+      for (final node in nodes) {
+        final path = node['path'] as String;
+        if (selection.contains(path)) {
+          targets[path] = node['type'] == 'folder';
+        } else if (node['type'] == 'folder') {
+          visit(childrenOf(node) ?? const []);
+        }
+      }
+    }
+    visit(items);
+    return targets;
   }
 
   static Set<String> collectChildPaths(Map<String, dynamic> folder) {
@@ -20,13 +42,13 @@ class SubtitleLibraryTree {
   ) {
     if (query.isEmpty) return files;
 
-    final normalizedQuery = query.toLowerCase();
+    final normalizedQuery = unicode.nfc(query.toLowerCase());
     final filtered = <Map<String, dynamic>>[];
 
     for (final file in files) {
       final isFolder = file['type'] == 'folder';
       final title = (file['title'] ?? '').toString();
-      final matches = title.toLowerCase().contains(normalizedQuery);
+      final matches = unicode.nfc(title.toLowerCase()).contains(normalizedQuery);
 
       if (!isFolder) {
         if (matches) filtered.add(file);

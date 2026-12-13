@@ -22,6 +22,7 @@ import 'src/screens/main_screen.dart';
 import 'src/widgets/desktop_floating_lyric.dart';
 import 'src/utils/theme.dart';
 import 'src/services/storage_service.dart';
+import 'src/services/subtitle_library_service.dart';
 import 'src/services/proxy_config.dart';
 import 'src/services/account_database.dart';
 import 'src/services/cache_service.dart';
@@ -318,6 +319,11 @@ void main(List<String> args) async {
     await Hive.initFlutter();
   }
   await StorageService.init();
+
+  // 在用户打开字幕库或备份前检查旧路径，其他页面无需等待。
+  unawaited(SubtitleLibraryService.ensureInitialized().catchError((Object e) {
+    LogService.instance.captureOutput('[SubtitleLibrary] 字幕路径检查未完成，可在字幕库重试: $e');
+  }));
 
   // Initialize account database
   await AccountDatabase.instance.database;

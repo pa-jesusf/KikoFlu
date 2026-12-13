@@ -360,83 +360,77 @@ class LyricController extends StateNotifier<LyricState> {
   // 从字幕库查找匹配的字幕文件（使用数据库查询）
   Future<String?> _findLyricInLibrary(AudioTrack track) async {
     try {
-      final trackTitle = track.title;
-      final workId = track.workId;
+      return await SubtitleLibraryService.withStorage((storage) async {
+        final trackTitle = track.title;
+        final workId = track.workId;
 
-      _log.captureOutput(
-          '[Lyric] 在字幕库中查找: track="$trackTitle", workId=$workId');
+        _log.captureOutput(
+            '[Lyric] 在字幕库中查找: track="$trackTitle", workId=$workId');
 
-      // 确保数据库已初始化
-      await SubtitleLibraryService.ensureInitialized();
+        // 优先级1: 通过 workId 查询数据库
+        if (workId != null) {
+          final records =
+              await SubtitleDatabase.instance.getFilesByWorkId(workId);
+          if (records.isNotEmpty) {
+            String? bestMatchPath;
+            double bestScore = 0.0;
 
-      // 获取字幕库根目录，用于将相对路径拼接为绝对路径
-      final libraryDir =
-          await SubtitleLibraryService.getSubtitleLibraryDirectory();
-      final libraryRoot = libraryDir.path;
+            for (final record in records) {
+              final (isMatch, score) = SubtitleLibraryService.checkMatch(
+                  record.fileName, trackTitle);
+              if (isMatch && score > bestScore) {
+                final absolutePath = await storage.existingFile(record.relativePath);
+                // 验证文件是否仍存在（DB 可能过期）
+                if (absolutePath == null) continue;
+                bestScore = score;
+                bestMatchPath = absolutePath;
+                if (score == 1.0) {
+                  _log.captureOutput(
+                      '[Lyric] 在数据库中找到完美匹配 (workId=$workId): ${record.fileName}');
+                  return absolutePath;
+                }
+              }
+            }
 
-      // 优先级1: 通过 workId 查询数据库
-      if (workId != null) {
-        final records =
-            await SubtitleDatabase.instance.getFilesByWorkId(workId);
-        if (records.isNotEmpty) {
+            if (bestMatchPath != null) {
+              _log.captureOutput(
+                  '[Lyric] 在数据库中找到最佳匹配 (workId=$workId, score=$bestScore)');
+              return bestMatchPath;
+            }
+          }
+        }
+
+        // 优先级2: 在"已保存"分类中查找
+        final savedRecords = await SubtitleDatabase.instance
+            .getFilesByCategory(SubtitleLibraryService.savedFolderName);
+        if (savedRecords.isNotEmpty) {
           String? bestMatchPath;
           double bestScore = 0.0;
 
-          for (final record in records) {
+          for (final record in savedRecords) {
             final (isMatch, score) =
                 SubtitleLibraryService.checkMatch(record.fileName, trackTitle);
             if (isMatch && score > bestScore) {
-              final absolutePath = record.absolutePath(libraryRoot);
-              // 验证文件是否仍存在（DB 可能过期）
-              if (!await File(absolutePath).exists()) continue;
+              final absolutePath = await storage.existingFile(record.relativePath);
+              if (absolutePath == null) continue;
               bestScore = score;
               bestMatchPath = absolutePath;
               if (score == 1.0) {
-                _log.captureOutput(
-                    '[Lyric] 在数据库中找到完美匹配 (workId=$workId): ${record.fileName}');
+                _log.captureOutput('[Lyric] 在"已保存"中找到完美匹配: ${record.fileName}');
                 return absolutePath;
               }
             }
           }
 
           if (bestMatchPath != null) {
-            _log.captureOutput(
-                '[Lyric] 在数据库中找到最佳匹配 (workId=$workId, score=$bestScore)');
+            _log.captureOutput('[Lyric] 在"已保存"中找到最佳匹配 (score=$bestScore)');
             return bestMatchPath;
           }
         }
-      }
 
-      // 优先级2: 在"已保存"分类中查找
-      final savedRecords = await SubtitleDatabase.instance
-          .getFilesByCategory(SubtitleLibraryService.savedFolderName);
-      if (savedRecords.isNotEmpty) {
-        String? bestMatchPath;
-        double bestScore = 0.0;
-
-        for (final record in savedRecords) {
-          final (isMatch, score) =
-              SubtitleLibraryService.checkMatch(record.fileName, trackTitle);
-          if (isMatch && score > bestScore) {
-            final absolutePath = record.absolutePath(libraryRoot);
-            if (!await File(absolutePath).exists()) continue;
-            bestScore = score;
-            bestMatchPath = absolutePath;
-            if (score == 1.0) {
-              _log.captureOutput('[Lyric] 在"已保存"中找到完美匹配: ${record.fileName}');
-              return absolutePath;
-            }
-          }
-        }
-
-        if (bestMatchPath != null) {
-          _log.captureOutput('[Lyric] 在"已保存"中找到最佳匹配 (score=$bestScore)');
-          return bestMatchPath;
-        }
-      }
-
-      _log.captureOutput('[Lyric] 字幕库中未找到匹配的字幕');
-      return null;
+        _log.captureOutput('[Lyric] 字幕库中未找到匹配的字幕');
+        return null;
+      });
     } catch (e) {
       _log.captureOutput('[Lyric] 字幕库查找出错: $e');
       return null;
@@ -714,46 +708,16 @@ class LyricController extends StateNotifier<LyricState> {
       return null;
     }
 
-    final libraryDir =
-        await SubtitleLibraryService.getSubtitleLibraryDirectory();
-    if (!isCurrentRequest()) return null;
-    final savedDir = Directory(
-      path.join(libraryDir.path, SubtitleLibraryService.savedFolderName),
-    );
-    if (!await savedDir.exists()) {
-      await savedDir.create(recursive: true);
-    }
-    if (!isCurrentRequest()) return null;
-
-    final audioNameWithoutExt =
-        SubtitleLibraryService.removeAudioExtension(currentTrack.title);
-    final filePath = path.join(savedDir.path, '$audioNameWithoutExt.lrc');
-    final content = _exportLyricLines(
-      lyrics,
-      format: 'lrc',
-      timelineOffset: timelineOffset,
-    );
+    final name = SubtitleLibraryService.removeAudioExtension(currentTrack.title);
+    final content = _exportLyricLines(lyrics, format: 'lrc',
+      timelineOffset: timelineOffset);
     if (content.isEmpty) return null;
-
-    final tempFile = File('$filePath.translation-$requestId.tmp');
     try {
-      await tempFile.writeAsString(content, flush: true);
-      if (!isCurrentRequest()) return null;
-
-      // Commit synchronously after the last identity check so a track-change
-      // event cannot interleave between validation and the atomic rename.
-      try {
-        tempFile.renameSync(filePath);
-      } on FileSystemException {
-        final destination = File(filePath);
-        if (destination.existsSync()) destination.deleteSync();
-        tempFile.renameSync(filePath);
-      }
-    } finally {
-      if (tempFile.existsSync()) tempFile.deleteSync();
+      return await SubtitleLibraryService.saveSubtitleBytes('$name.lrc',
+        utf8.encode(content), stillCurrent: isCurrentRequest);
+    } on SubtitleWriteCancelled {
+      return null;
     }
-    await SubtitleLibraryService.refreshDirectoryCache(savedDir.path);
-    return filePath;
   }
 
   /// 清除翻译结果
@@ -852,24 +816,8 @@ class LyricController extends StateNotifier<LyricState> {
     try {
       _log.captureOutput('[Lyric] 从本地文件加载字幕: $filePath');
 
-      // 读取文件内容
-      final file = File(filePath);
-      if (!await file.exists()) {
-        _setStateForLoadRequest(
-          requestId,
-          LyricState(
-            lyrics: [],
-            isLoading: false,
-            error: '文件不存在',
-          ),
-        );
-        return;
-      }
-      if (!_isCurrentLoadRequest(requestId)) return;
-
-      // 使用智能编码检测读取文件
-      final (content, encoding) =
-          await EncodingUtils.readFileWithEncoding(file);
+      final bytes = await SubtitleLibraryService.readSubtitleBytes(filePath);
+      final (content, encoding) = EncodingUtils.decodeBytes(bytes);
       if (!_isCurrentLoadRequest(requestId)) return;
       _log.captureOutput('[Lyric] 检测到文件编码: $encoding');
 
@@ -880,7 +828,9 @@ class LyricController extends StateNotifier<LyricState> {
         LyricState(
           lyrics: lyrics,
           isLoading: false,
-          lyricUrl: 'file://$filePath',
+          lyricUrl: filePath.contains('%')
+              ? Uri.file(filePath).toString()
+              : 'file://$filePath',
         ),
       );
 

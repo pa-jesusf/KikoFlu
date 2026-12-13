@@ -12,6 +12,7 @@ import '../services/translation_service.dart';
 import '../services/subtitle_library_service.dart';
 import '../services/storage_service.dart';
 import '../utils/snackbar_util.dart';
+import '../utils/subtitle_library_messages.dart';
 import '../utils/encoding_utils.dart';
 import '../utils/local_file_url.dart';
 import '../utils/scroll_optimization.dart';
@@ -113,8 +114,9 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
   /// 支持 UTF-8、GBK、Shift-JIS 等常见编码
   Future<String> _readFileWithEncoding(File file) async {
     try {
-      final (content, encoding) =
-          await EncodingUtils.readFileWithEncoding(file);
+      final (content, encoding) = EncodingUtils.decodeBytes(
+        await SubtitleLibraryService.readSubtitleBytes(file.path),
+      );
       _detectedEncoding = encoding;
       LogService.instance.debug('检测到文件编码: $encoding', tag: 'TextPreview');
       return content;
@@ -209,21 +211,11 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
         final directoryPath = await FilePicker.platform.getDirectoryPath();
         if (directoryPath == null) return;
 
-        // 检查文件是否已存在，如果存在则添加序号
-        String finalPath = path.join(directoryPath, fileName);
-        int counter = 1;
-        while (await File(finalPath).exists()) {
-          final nameWithoutExt = path.basenameWithoutExtension(fileName);
-          final ext = path.extension(fileName);
-          finalPath =
-              path.join(directoryPath, '${nameWithoutExt}_$counter$ext');
-          counter++;
-        }
-
-        // 写入文件
-        final file = File(finalPath);
-        final bytes = _encodeString(contentToSave);
-        await file.writeAsBytes(bytes);
+        final finalPath = await SubtitleLibraryService.exportSubtitleBytes(
+          directoryPath,
+          fileName,
+          _encodeString(contentToSave),
+        );
 
         if (!mounted) return;
         SnackBarUtil.showSuccess(context, l10n.fileSavedToPath(finalPath));
@@ -232,7 +224,7 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
       if (!mounted) return;
       SnackBarUtil.showError(
         context,
-        l10n.saveFailedWithError(e.toString()),
+        l10n.saveFailedWithError(subtitleStorageErrorText(l10n, e)),
       );
     }
   }
@@ -249,41 +241,16 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
     }
 
     try {
-      // 获取字幕库目录
-      final libraryDir =
-          await SubtitleLibraryService.getSubtitleLibraryDirectory();
-
-      // 创建“已保存”目录
-      final savedDir = Directory(
-          path.join(libraryDir.path, SubtitleLibraryService.savedFolderName));
-      if (!await savedDir.exists()) {
-        await savedDir.create();
-      }
-
       // 生成文件名
       String fileName = widget.title;
       if (!fileName.contains('.')) {
         fileName = '$fileName.txt';
       }
 
-      // 检查文件是否已存在，如果存在则添加序号
-      String finalPath = path.join(savedDir.path, fileName);
-      int counter = 1;
-      while (await File(finalPath).exists()) {
-        final nameWithoutExt = path.basenameWithoutExtension(fileName);
-        final ext = path.extension(fileName);
-        finalPath = path.join(savedDir.path, '${nameWithoutExt}_$counter$ext');
-        counter++;
-      }
-
-      // 写入文件
-      final file = File(finalPath);
-      // 使用原始编码保存，保持编码一致性
-      final bytes = _encodeString(contentToSave);
-      await file.writeAsBytes(bytes);
-
-      // 局部刷新缓存以便字幕库更新该目录
-      await SubtitleLibraryService.refreshDirectoryCache(savedDir.path);
+      await SubtitleLibraryService.saveSubtitleBytes(
+        fileName,
+        _encodeString(contentToSave),
+      );
 
       // 触发字幕库重载回调
       if (!mounted) return;
@@ -299,7 +266,7 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
       if (!mounted) return;
       SnackBarUtil.showError(
         context,
-        l10n.saveFailedWithError(e.toString()),
+        l10n.saveFailedWithError(subtitleStorageErrorText(l10n, e)),
       );
     }
   }
@@ -544,7 +511,7 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
       if (localPath != null) {
         final localFile = File(localPath);
 
-        if (await localFile.exists()) {
+        if (localPath.isNotEmpty) {
           // 使用智能编码检测读取文件
           final content = await _readFileWithEncoding(localFile);
           if (!mounted) return;
@@ -622,7 +589,7 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = l10n.loadTextFailed(e.toString());
+        _errorMessage = l10n.loadTextFailed(subtitleStorageErrorText(l10n, e));
         _isLoading = false;
       });
     }

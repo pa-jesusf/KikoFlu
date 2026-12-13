@@ -37,11 +37,11 @@ class SubtitleMatchLoader {
     required Directory libraryDir,
     required int workId,
     required List<dynamic> fileTree,
-  }) {
+  }) => SubtitleLibraryService.withStorage((storage) async {
     return const SubtitleAvailabilityScanner().findAudioTitlesWithSubtitles(
-      libraryDir: libraryDir,
+      libraryDir: Directory(storage.rootPath),
       workId: workId,
       fileTree: fileTree,
     );
-  }
+  });
 }

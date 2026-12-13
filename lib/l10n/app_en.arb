@@ -1,6 +1,27 @@
 {
   "@@locale": "en",
 
+  "subtitleZipEncodingTitle": "ZIP filename encoding",
+  "subtitleZipEncodingDescription": "Some filenames have no encoding label. Choose the encoding used to create the archive. Names explicitly marked as Unicode are unaffected.",
+  "subtitleZipEncodingUtf8": "UTF-8 (unmarked)",
+  "subtitleZipEncodingCp437": "Standard ZIP (CP437)",
+  "subtitleZipEncodingGbk": "Legacy Simplified Chinese (GBK)",
+  "subtitleImportProgress": "Subtitles imported: {count}…",
+  "@subtitleImportProgress": {"placeholders": {"count": {"type": "int"}}},
+  "subtitleImportComplete": "Subtitles imported: {count}.",
+  "@subtitleImportComplete": {"placeholders": {"count": {"type": "int"}}},
+  "subtitleImportPartial": "Imported: {imported}; failed: {failed}. Source files were kept. See the app log for details.",
+  "@subtitleImportPartial": {"placeholders": {"imported": {"type": "int"}, "failed": {"type": "int"}}},
+  "subtitleImportNoFiles": "No supported subtitle files were found.",
+  "subtitleImportFailed": "Import could not finish. Source files and existing subtitles were kept. See the app log for details, then try again.",
+  "subtitleImportChooseExternal": "Choose a source folder outside the subtitle library that does not contain the library.",
+  "subtitleLibraryPathConflict": "Some subtitle paths could not be normalized. The files were kept. Check the app log, resolve the name conflicts, then refresh.",
+  "downloadFolderUnavailable": "The download folder is unavailable. Reconnect the drive or restore access to the folder, then try again.",
+  "downloadFolderOverlap": "Choose a separate folder outside the current download folder.",
+  "subtitleLibraryStorageUnavailable": "The subtitle library operation could not finish. Existing files were kept. Check free space, permissions and the app log, then try again.",
+  "subtitleLibraryRelocated": "The subtitle library was copied and verified; its original copy was kept for recovery. Downloaded files moved: {files}; errors: {errors}. Other files were kept in their original location.",
+  "@subtitleLibraryRelocated": {"placeholders": {"files": {"type": "int"}, "errors": {"type": "int"}}},
+
   "appTitle": "KikoFlu",
 
   "navHome": "Home",

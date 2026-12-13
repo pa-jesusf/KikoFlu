@@ -102,6 +102,102 @@ abstract class S {
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
+  /// No description provided for @subtitleZipEncodingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP filename encoding'**
+  String get subtitleZipEncodingTitle;
+
+  /// No description provided for @subtitleZipEncodingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Some filenames have no encoding label. Choose the encoding used to create the archive. Names explicitly marked as Unicode are unaffected.'**
+  String get subtitleZipEncodingDescription;
+
+  /// No description provided for @subtitleZipEncodingUtf8.
+  ///
+  /// In en, this message translates to:
+  /// **'UTF-8 (unmarked)'**
+  String get subtitleZipEncodingUtf8;
+
+  /// No description provided for @subtitleZipEncodingCp437.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard ZIP (CP437)'**
+  String get subtitleZipEncodingCp437;
+
+  /// No description provided for @subtitleZipEncodingGbk.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy Simplified Chinese (GBK)'**
+  String get subtitleZipEncodingGbk;
+
+  /// No description provided for @subtitleImportProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles imported: {count}…'**
+  String subtitleImportProgress(int count);
+
+  /// No description provided for @subtitleImportComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles imported: {count}.'**
+  String subtitleImportComplete(int count);
+
+  /// No description provided for @subtitleImportPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported: {imported}; failed: {failed}. Source files were kept. See the app log for details.'**
+  String subtitleImportPartial(int imported, int failed);
+
+  /// No description provided for @subtitleImportNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported subtitle files were found.'**
+  String get subtitleImportNoFiles;
+
+  /// No description provided for @subtitleImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import could not finish. Source files and existing subtitles were kept. See the app log for details, then try again.'**
+  String get subtitleImportFailed;
+
+  /// No description provided for @subtitleImportChooseExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a source folder outside the subtitle library that does not contain the library.'**
+  String get subtitleImportChooseExternal;
+
+  /// No description provided for @subtitleLibraryPathConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Some subtitle paths could not be normalized. The files were kept. Check the app log, resolve the name conflicts, then refresh.'**
+  String get subtitleLibraryPathConflict;
+
+  /// No description provided for @downloadFolderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The download folder is unavailable. Reconnect the drive or restore access to the folder, then try again.'**
+  String get downloadFolderUnavailable;
+
+  /// No description provided for @downloadFolderOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a separate folder outside the current download folder.'**
+  String get downloadFolderOverlap;
+
+  /// No description provided for @subtitleLibraryStorageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The subtitle library operation could not finish. Existing files were kept. Check free space, permissions and the app log, then try again.'**
+  String get subtitleLibraryStorageUnavailable;
+
+  /// No description provided for @subtitleLibraryRelocated.
+  ///
+  /// In en, this message translates to:
+  /// **'The subtitle library was copied and verified; its original copy was kept for recovery. Downloaded files moved: {files}; errors: {errors}. Other files were kept in their original location.'**
+  String subtitleLibraryRelocated(int files, int errors);
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:

@@ -1,3 +1,5 @@
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
 class SubtitleMatchResult {
   const SubtitleMatchResult({
     required this.isMatch,
@@ -29,8 +31,8 @@ class SubtitleMatcher {
     String subtitleFileName,
     String audioFileName,
   ) {
-    final lowerSubtitle = subtitleFileName.toLowerCase();
-    final lowerAudio = audioFileName.toLowerCase();
+    final lowerSubtitle = unicode.nfc(subtitleFileName.toLowerCase());
+    final lowerAudio = unicode.nfc(audioFileName.toLowerCase());
 
     String? subtitleContentName;
     for (final ext in _subtitleExtensions) {
@@ -91,7 +93,7 @@ class SubtitleMatcher {
   }
 
   static String normalizeForMatching(String fileName) {
-    var result = _foldFullWidthAscii(fileName);
+    var result = _foldFullWidthAscii(unicode.nfc(fileName));
 
     result = result.replaceAll(RegExp(r'\（.*?\）'), '');
     result = result.replaceAll(RegExp(r'\(.*?\)'), '');

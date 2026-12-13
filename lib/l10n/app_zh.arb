@@ -1,6 +1,23 @@
 {
   "@@locale": "zh",
 
+  "subtitleZipEncodingTitle": "ZIP 文件名编码",
+  "subtitleZipEncodingDescription": "部分文件名没有编码标记。请选择创建压缩包时使用的编码；已明确标记为 Unicode 的文件名不受影响。",
+  "subtitleZipEncodingUtf8": "UTF-8（未标记）",
+  "subtitleZipEncodingCp437": "标准 ZIP（CP437）",
+  "subtitleZipEncodingGbk": "简体中文旧编码（GBK）",
+  "subtitleImportProgress": "已导入 {count} 个字幕文件…",
+  "subtitleImportComplete": "成功导入 {count} 个字幕文件。",
+  "subtitleImportPartial": "成功导入 {imported} 个，失败 {failed} 个。来源文件已保留，详情请查看应用日志。",
+  "subtitleImportNoFiles": "未找到支持的字幕文件。",
+  "subtitleImportFailed": "导入未完成，来源文件和已有字幕均已保留。请查看应用日志后重试。",
+  "subtitleImportChooseExternal": "请选择字幕库以外的来源文件夹，且该文件夹不能包含字幕库。",
+  "subtitleLibraryPathConflict": "部分字幕路径未能统一，文件已保留。请查看应用日志，解决名称冲突后刷新。",
+  "downloadFolderUnavailable": "下载目录不可用。请重新连接存储设备或恢复目录访问权限后重试。",
+  "downloadFolderOverlap": "请选择与当前下载目录互不包含的文件夹。",
+  "subtitleLibraryStorageUnavailable": "字幕库操作未完成，已有文件已保留。请检查可用空间、存储权限和应用日志后重试。",
+  "subtitleLibraryRelocated": "字幕库已复制并校验，原字幕库保留用于恢复。已迁移 {files} 个下载文件，发生 {errors} 个错误；其他文件保留在原位置。",
+
   "appTitle": "KikoFlu",
 
   "navHome": "主页",

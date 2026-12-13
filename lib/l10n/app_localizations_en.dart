@@ -9,6 +9,69 @@ class SEn extends S {
   SEn([String locale = 'en']) : super(locale);
 
   @override
+  String get subtitleZipEncodingTitle => 'ZIP filename encoding';
+
+  @override
+  String get subtitleZipEncodingDescription =>
+      'Some filenames have no encoding label. Choose the encoding used to create the archive. Names explicitly marked as Unicode are unaffected.';
+
+  @override
+  String get subtitleZipEncodingUtf8 => 'UTF-8 (unmarked)';
+
+  @override
+  String get subtitleZipEncodingCp437 => 'Standard ZIP (CP437)';
+
+  @override
+  String get subtitleZipEncodingGbk => 'Legacy Simplified Chinese (GBK)';
+
+  @override
+  String subtitleImportProgress(int count) {
+    return 'Subtitles imported: $count…';
+  }
+
+  @override
+  String subtitleImportComplete(int count) {
+    return 'Subtitles imported: $count.';
+  }
+
+  @override
+  String subtitleImportPartial(int imported, int failed) {
+    return 'Imported: $imported; failed: $failed. Source files were kept. See the app log for details.';
+  }
+
+  @override
+  String get subtitleImportNoFiles => 'No supported subtitle files were found.';
+
+  @override
+  String get subtitleImportFailed =>
+      'Import could not finish. Source files and existing subtitles were kept. See the app log for details, then try again.';
+
+  @override
+  String get subtitleImportChooseExternal =>
+      'Choose a source folder outside the subtitle library that does not contain the library.';
+
+  @override
+  String get subtitleLibraryPathConflict =>
+      'Some subtitle paths could not be normalized. The files were kept. Check the app log, resolve the name conflicts, then refresh.';
+
+  @override
+  String get downloadFolderUnavailable =>
+      'The download folder is unavailable. Reconnect the drive or restore access to the folder, then try again.';
+
+  @override
+  String get downloadFolderOverlap =>
+      'Choose a separate folder outside the current download folder.';
+
+  @override
+  String get subtitleLibraryStorageUnavailable =>
+      'The subtitle library operation could not finish. Existing files were kept. Check free space, permissions and the app log, then try again.';
+
+  @override
+  String subtitleLibraryRelocated(int files, int errors) {
+    return 'The subtitle library was copied and verified; its original copy was kept for recovery. Downloaded files moved: $files; errors: $errors. Other files were kept in their original location.';
+  }
+
+  @override
   String get appTitle => 'KikoFlu';
 
   @override

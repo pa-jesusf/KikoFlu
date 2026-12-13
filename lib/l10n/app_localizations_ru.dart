@@ -9,6 +9,70 @@ class SRu extends S {
   SRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get subtitleZipEncodingTitle => 'Кодировка имён файлов ZIP';
+
+  @override
+  String get subtitleZipEncodingDescription =>
+      'Для некоторых имён файлов кодировка не указана. Выберите кодировку, использованную при создании архива. Имена с явной меткой Unicode не изменятся.';
+
+  @override
+  String get subtitleZipEncodingUtf8 => 'UTF-8 (без метки)';
+
+  @override
+  String get subtitleZipEncodingCp437 => 'Стандарт ZIP (CP437)';
+
+  @override
+  String get subtitleZipEncodingGbk => 'Устаревшая китайская кодировка (GBK)';
+
+  @override
+  String subtitleImportProgress(int count) {
+    return 'Импортировано субтитров: $count…';
+  }
+
+  @override
+  String subtitleImportComplete(int count) {
+    return 'Импортировано субтитров: $count.';
+  }
+
+  @override
+  String subtitleImportPartial(int imported, int failed) {
+    return 'Импортировано: $imported; ошибок: $failed. Исходные файлы сохранены. Подробности — в журнале приложения.';
+  }
+
+  @override
+  String get subtitleImportNoFiles =>
+      'Поддерживаемые файлы субтитров не найдены.';
+
+  @override
+  String get subtitleImportFailed =>
+      'Не удалось завершить импорт. Исходные файлы и существующие субтитры сохранены. Проверьте журнал приложения и повторите попытку.';
+
+  @override
+  String get subtitleImportChooseExternal =>
+      'Выберите папку вне библиотеки субтитров, которая также не содержит саму библиотеку.';
+
+  @override
+  String get subtitleLibraryPathConflict =>
+      'Не удалось нормализовать некоторые пути к субтитрам. Файлы сохранены. Проверьте журнал приложения, устраните конфликты имён и обновите список.';
+
+  @override
+  String get downloadFolderUnavailable =>
+      'Папка загрузок недоступна. Подключите накопитель или восстановите доступ к папке и повторите попытку.';
+
+  @override
+  String get downloadFolderOverlap =>
+      'Выберите отдельную папку, которая не содержит текущую папку загрузок и не находится внутри неё.';
+
+  @override
+  String get subtitleLibraryStorageUnavailable =>
+      'Не удалось завершить операцию с библиотекой субтитров. Существующие файлы сохранены. Проверьте свободное место, права доступа и журнал приложения, затем повторите попытку.';
+
+  @override
+  String subtitleLibraryRelocated(int files, int errors) {
+    return 'Библиотека субтитров скопирована и проверена; исходная копия сохранена для восстановления. Перемещено загруженных файлов: $files; ошибок: $errors. Остальные файлы оставлены на прежнем месте.';
+  }
+
+  @override
   String get appTitle => 'KikoFlu';
 
   @override

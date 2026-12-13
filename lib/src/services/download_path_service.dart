@@ -6,6 +6,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'local_work_metadata_service.dart';
 import 'storage_service.dart';
 import 'log_service.dart';
+import 'subtitle_library_service.dart';
+import 'subtitle_library_access.dart';
 
 final _log = LogService.instance;
 
@@ -13,20 +15,13 @@ final _log = LogService.instance;
 class DownloadPathService {
   static const String _customPathKey = 'custom_download_path';
 
-  /// 获取当前下载路径（自定义路径或默认路径）
+  /// 外置卷可能暂时离线。字幕库和目录迁移必须等待原目录恢复。
   static Future<Directory> getDownloadDirectory() async {
-    final customPath = StorageService.getString(_customPathKey);
-
-    if (customPath != null && customPath.isNotEmpty) {
-      final dir = Directory(customPath);
-      if (await dir.exists()) {
-        return dir;
-      }
-      // 自定义路径不存在，清除并使用默认路径
-      await clearCustomPath();
+    final customPath = getCustomPath();
+    if (customPath == null || customPath.isEmpty) {
+      return _getDefaultDownloadDirectory();
     }
-
-    return _getDefaultDownloadDirectory();
+    return Directory(customPath);
   }
 
   /// 获取默认下载路径
@@ -126,7 +121,12 @@ class DownloadPathService {
 
   /// 设置自定义下载路径并迁移文件
   /// 返回迁移结果消息
-  static Future<MigrationResult> setCustomPath(String newPath) async {
+  static Future<MigrationResult> setCustomPath(String newPath) =>
+      SubtitleLibraryAccess.run(() => _setCustomPath(newPath));
+
+  static Future<MigrationResult> _setCustomPath(String newPath) async {
+    final oldDir = await getDownloadDirectory();
+    if (!await oldDir.exists()) return _unavailable();
     final newDir = Directory(newPath);
 
     // 确保新目录存在
@@ -140,9 +140,6 @@ class DownloadPathService {
         );
       }
     }
-
-    // 获取当前下载目录
-    final oldDir = await getDownloadDirectory();
 
     // 如果新旧路径相同，不需要迁移
     if (oldDir.path == newPath) {
@@ -164,8 +161,12 @@ class DownloadPathService {
   }
 
   /// 将下载目录迁移回默认路径
-  static Future<MigrationResult> migrateToDefaultPath() async {
+  static Future<MigrationResult> migrateToDefaultPath() =>
+      SubtitleLibraryAccess.run(_migrateToDefaultPath);
+
+  static Future<MigrationResult> _migrateToDefaultPath() async {
     final currentDir = await getDownloadDirectory();
+    if (!await currentDir.exists()) return _unavailable();
     final defaultDir = await _getDefaultDownloadDirectory();
 
     if (currentDir.path == defaultDir.path) {
@@ -185,6 +186,12 @@ class DownloadPathService {
     return result;
   }
 
+  static MigrationResult _unavailable() => MigrationResult(
+    success: false,
+    message: '原下载目录不可用',
+    error: DownloadFolderError.unavailable,
+  );
+
   /// 迁移文件从旧目录到新目录
   /// 只迁移符合下载结构的文件（数字或 RJ 命名的 workId 文件夹）
   /// 保护用户可能存放在下载目录中的其他文件
@@ -195,9 +202,19 @@ class DownloadPathService {
     try {
       // 检查旧目录是否存在
       if (!await oldDir.exists()) {
+        return _unavailable();
+      }
+
+      // A destination inside an old work folder would be copied into
+      // itself, then removed when the source work folder is cleaned up.
+      final source = await oldDir.resolveSymbolicLinks();
+      final destination = await newDir.resolveSymbolicLinks();
+      if (await FileSystemEntity.identical(source, destination) ||
+          p.isWithin(source, destination) || p.isWithin(destination, source)) {
         return MigrationResult(
-          success: true,
-          message: '原目录不存在，无需迁移',
+          success: false,
+          message: '下载目录重叠',
+          error: DownloadFolderError.overlap,
         );
       }
 
@@ -207,18 +224,29 @@ class DownloadPathService {
       int errorCount = 0;
       final List<String> skippedItems = [];
 
+      // Prepare the subtitle library before touching downloaded works. An
+      // unfinished path migration blocks relocation; never copy staged names
+      // into a different root or delete a partially copied source library.
+      final oldLibrary = Directory(p.join(oldDir.path, 'subtitle_library'));
+      if (await oldLibrary.exists()) {
+        await SubtitleLibraryService.withStorage((storage) =>
+          storage.copyTo(p.join(newDir.path, 'subtitle_library')));
+      }
+
       // 只遍历旧目录的第一层（不递归）
       await for (final entity in oldDir.list(followLinks: false)) {
         if (entity is Directory) {
           // 获取文件夹名称
           final folderName = entity.path.split(Platform.pathSeparator).last;
+          if (folderName == 'subtitle_library') continue;
           final workId = LocalWorkMetadataService.parseWorkIdFromName(
             folderName,
           );
 
-          // 迁移以数字命名的文件夹（作品文件夹）或字幕库文件夹
-          if (workId != null || folderName == 'subtitle_library') {
+          // 字幕库已单独处理，这里仅迁移作品文件夹。
+          if (workId != null) {
             try {
+              final before = errorCount;
               final newWorkDir = Directory(p.join(newDir.path, folderName));
               await newWorkDir.create(recursive: true);
 
@@ -247,13 +275,10 @@ class DownloadPathService {
               }
 
               fileCount += folderFileCount;
+              if (errorCount != before) continue;
               workFolderCount++;
-              if (folderName == 'subtitle_library') {
-                _log.info('已迁移字幕库: $folderFileCount 个文件', tag: 'DownloadPath');
-              } else {
-                _log.info('已迁移作品文件夹 $folderName: $folderFileCount 个文件',
-                    tag: 'DownloadPath');
-              }
+              _log.info('已迁移作品文件夹 $folderName: $folderFileCount 个文件',
+                  tag: 'DownloadPath');
 
               // 迁移成功后删除原文件夹
               try {
@@ -305,6 +330,9 @@ class DownloadPathService {
       }
 
       String resultMessage = '迁移完成: $workFolderCount 个作品文件夹, $fileCount 个文件';
+      if (await oldLibrary.exists()) {
+        resultMessage += '\n字幕库已复制并校验，原字幕库保留用于恢复';
+      }
       if (skippedCount > 0) {
         resultMessage += '\n跳过 $skippedCount 个非下载项目（已保留）';
         if (skippedItems.length <= 5) {
@@ -323,11 +351,13 @@ class DownloadPathService {
         message: resultMessage,
         fileCount: fileCount,
         errorCount: errorCount,
+        subtitleLibraryRetained: await oldLibrary.exists(),
       );
     } catch (e) {
       return MigrationResult(
         success: false,
         message: '迁移失败: $e',
+        error: e,
       );
     }
   }
@@ -357,17 +387,23 @@ class DownloadPathService {
   }
 }
 
+enum DownloadFolderError { unavailable, overlap }
+
 /// 迁移结果
 class MigrationResult {
   final bool success;
   final String message;
   final int fileCount;
   final int errorCount;
+  final bool subtitleLibraryRetained;
+  final Object? error;
 
   MigrationResult({
     required this.success,
     required this.message,
     this.fileCount = 0,
     this.errorCount = 0,
+    this.subtitleLibraryRetained = false,
+    this.error,
   });
 }

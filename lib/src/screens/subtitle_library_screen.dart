@@ -25,6 +25,9 @@ import '../widgets/confirmation_dialog.dart';
 import '../widgets/common_input_dialog.dart';
 import '../widgets/responsive_dialog.dart';
 import '../widgets/floating_feed_toolbar.dart';
+import '../widgets/settings_option_dialog.dart';
+import '../widgets/radio_option_group.dart';
+import '../utils/subtitle_library_messages.dart';
 
 /// 字幕库界面
 class SubtitleLibraryScreen extends ConsumerStatefulWidget {
@@ -69,16 +72,6 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       if (mounted) {
         _loadFiles();
       }
-    });
-    _initRootPath();
-  }
-
-  Future<void> _initRootPath() async {
-    final dir = await SubtitleLibraryService.getSubtitleLibraryDirectory();
-    if (!mounted) return;
-    setState(() {
-      _rootPath = dir.path;
-      _currentPath = dir.path;
     });
     _loadFiles();
   }
@@ -126,7 +119,8 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(S.of(context).openFolderFailed(e.toString())),
+          content: Text(S.of(context).openFolderFailed(
+            subtitleStorageErrorText(S.of(context), e))),
           backgroundColor: Colors.red,
         ),
       );
@@ -136,13 +130,17 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
   Future<void> _deleteSelectedItems() async {
     if (_selectedPaths.isEmpty) return;
 
-    final selectedPaths = _selectedPaths.toList();
+    final selectedPaths = SubtitleLibraryTree.deletionTargets(_files, _selectedPaths);
+    if (selectedPaths.isEmpty) return;
     final totalCount = selectedPaths.length;
 
     final confirmed = await showCommonConfirmationDialog(
       context: context,
       title: S.of(context).confirmDelete,
-      content: Text(S.of(context).deleteSelectedConfirm(totalCount)),
+      content: Text([
+        S.of(context).deleteSelectedConfirm(totalCount),
+        if (selectedPaths.containsValue(true)) S.of(context).deleteFolderContentsWarning,
+      ].join('\n\n')),
       confirmLabel: S.of(context).delete,
       variant: ConfirmationDialogVariant.danger,
     );
@@ -150,8 +148,8 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
     if (confirmed != true) return;
 
     int successCount = 0;
-    for (final path in selectedPaths) {
-      final success = await SubtitleLibraryService.delete(path);
+    for (final target in selectedPaths.entries) {
+      final success = await SubtitleLibraryService.delete(target.key, directory: target.value);
       if (success) successCount++;
     }
 
@@ -182,25 +180,32 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
     });
 
     try {
-      final files = await SubtitleLibraryService.getSubtitleFiles(
+      final (:root, :files, :conflicts) = await SubtitleLibraryService.getSubtitleFiles(
         forceRefresh: forceRefresh,
       );
-      final stats = await SubtitleLibraryService.getStats(
-        forceRefresh: forceRefresh,
-      );
+      final stats = LibraryStats.fromTree(files);
 
       if (!mounted) return;
 
       setState(() {
+        if (_rootPath != root) {
+          _rootPath = root;
+          _currentPath = root;
+          _selectedPaths.clear();
+          _isSelectionMode = false;
+        }
         _files = files;
         _stats = stats;
         _isLoading = false;
       });
+      if (forceRefresh && conflicts) {
+        SnackBarUtil.showWarning(context, S.of(context).subtitleLibraryPathConflict);
+      }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _errorMessage = S.of(context).loadFailed;
+        _errorMessage = S.of(context).subtitleLibraryStorageUnavailable;
         _isLoading = false;
       });
     }
@@ -216,6 +221,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
 
     // 关闭加载对话框
     Navigator.of(context).pop();
+    if (result.status == SubtitleImportStatus.cancelled) return;
 
     if (result.success) {
       // 先刷新界面
@@ -225,13 +231,15 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            SnackBarUtil.showSuccess(context, result.message);
+            SnackBarUtil.showSuccess(
+              context, subtitleImportMessage(S.of(context), result));
           }
         });
       }
     } else {
       if (mounted) {
-        SnackBarUtil.showError(context, result.message);
+        SnackBarUtil.showError(
+          context, subtitleImportMessage(S.of(context), result));
       }
     }
   }
@@ -268,6 +276,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
 
     // 关闭加载对话框
     Navigator.of(context).pop();
+    if (result.status == SubtitleImportStatus.cancelled) return;
 
     if (result.success) {
       // 先刷新界面
@@ -277,13 +286,15 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            SnackBarUtil.showSuccess(context, result.message);
+            SnackBarUtil.showSuccess(
+              context, subtitleImportMessage(S.of(context), result));
           }
         });
       }
     } else {
       if (mounted) {
-        SnackBarUtil.showError(context, result.message);
+        SnackBarUtil.showError(
+          context, subtitleImportMessage(S.of(context), result));
       }
     }
   }
@@ -294,12 +305,44 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
 
     final result = await SubtitleLibraryService.importArchive(
       onProgress: updateProgress,
+      selectLegacyEncoding: () async {
+        if (!mounted) return null;
+        final l10n = S.of(context);
+        return showDialog<SubtitleZipLegacyEncoding>(
+          context: context,
+          builder: (dialogContext) => CommonOptionDialog<SubtitleZipLegacyEncoding>(
+            title: l10n.subtitleZipEncodingTitle,
+            description: l10n.subtitleZipEncodingDescription,
+            value: null,
+            autoClose: false,
+            options: [
+              RadioOption(
+                value: SubtitleZipLegacyEncoding.utf8,
+                title: Text(l10n.subtitleZipEncodingUtf8),
+              ),
+              RadioOption(
+                value: SubtitleZipLegacyEncoding.cp437,
+                title: Text(l10n.subtitleZipEncodingCp437),
+              ),
+              RadioOption(
+                value: SubtitleZipLegacyEncoding.gbk,
+                title: Text(l10n.subtitleZipEncodingGbk),
+              ),
+            ],
+            onChanged: (value) {
+              Navigator.of(dialogContext).pop(value);
+              return true;
+            },
+          ),
+        );
+      },
     );
 
     if (!mounted) return;
 
     // 关闭加载对话框
     Navigator.of(context).pop();
+    if (result.status == SubtitleImportStatus.cancelled) return;
 
     if (result.success) {
       // 先刷新界面
@@ -309,18 +352,20 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            SnackBarUtil.showSuccess(context, result.message);
+            SnackBarUtil.showSuccess(
+              context, subtitleImportMessage(S.of(context), result));
           }
         });
       }
     } else {
       if (mounted) {
-        SnackBarUtil.showError(context, result.message);
+        SnackBarUtil.showError(
+          context, subtitleImportMessage(S.of(context), result));
       }
     }
   }
 
-  void Function(String)? _showProgressDialog(String initialMessage) {
+  void Function(int)? _showProgressDialog(String initialMessage) {
     final ValueNotifier<String> progressNotifier =
         ValueNotifier(initialMessage);
 
@@ -348,9 +393,9 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       ),
     );
 
-    return (String message) {
+    return (int count) {
       if (mounted) {
-        progressNotifier.value = message;
+        progressNotifier.value = S.of(context).subtitleImportProgress(count);
       }
     };
   }
@@ -468,7 +513,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
         MaterialPageRoute(
           builder: (context) => TextPreviewScreen(
             title: path.split(Platform.pathSeparator).last,
-            textUrl: 'file://$path',
+            textUrl: Uri.file(path).toString(),
             workId: null,
             onSavedToLibrary: _loadFiles,
           ),
@@ -509,7 +554,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
       icon: Icons.drive_file_rename_outline,
     );
 
-    final normalizedName = newName?.trim();
+    final normalizedName = newName;
     if (normalizedName == null ||
         normalizedName.isEmpty ||
         normalizedName == item['title']) {
@@ -571,7 +616,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
 
     if (confirmed != true) return;
 
-    final success = await SubtitleLibraryService.delete(item['path']);
+    final success = await SubtitleLibraryService.delete(item['path'], directory: isFolder);
 
     if (!mounted) return;
 
@@ -630,8 +675,8 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
   }
 
   Future<void> _moveItem(Map<String, dynamic> item) async {
-    final libraryDir =
-        await SubtitleLibraryService.getSubtitleLibraryDirectory();
+    final root = _rootPath;
+    if (root == null) return;
     final itemPath = item['path'] as String;
 
     if (!mounted) return;
@@ -639,7 +684,7 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
     final selectedFolder = await showDialog<String>(
       context: context,
       builder: (context) => SubtitleLibraryFolderBrowserDialog(
-        rootPath: libraryDir.path,
+        rootPath: root,
         excludePath: item['type'] == 'folder' ? itemPath : null,
       ),
     );

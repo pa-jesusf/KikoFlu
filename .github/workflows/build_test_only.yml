@@ -53,6 +53,14 @@ jobs:
       - name: Get Dependencies
         run: flutter pub get
 
+      - name: Test subtitle library path compatibility
+        # The migration suite injects all five native path policies and also
+        # exercises SQLite, ZIP import and the runner's actual filesystem.
+        # Keep this separate from compilation so data regressions stop builds.
+        run: |
+          flutter test --no-pub test/subtitle_path_migration_test.dart test/subtitle_storage_path_policy_test.dart test/subtitle_upgrade_regression_test.dart test/subtitle_library_export_test.dart test/subtitle_library_tree_test.dart test/subtitle_matching_test.dart test/lyric_local_file_test.dart
+          python3 -m unittest discover -s tools -p 'test_audit_subtitle_backup.py'
+
       - name: Build Android APKs
         run: |
           set -euo pipefail
@@ -180,6 +188,9 @@ jobs:
       - name: Get Dependencies
         run: flutter pub get
 
+      - name: Test subtitle storage on macOS
+        run: flutter test --no-pub test/subtitle_path_migration_test.dart test/subtitle_storage_path_policy_test.dart test/subtitle_upgrade_regression_test.dart test/subtitle_library_export_test.dart
+
       - name: Build macOS Release
         run: flutter build macos --release
 
@@ -214,6 +225,9 @@ jobs:
 
       - name: Get Dependencies
         run: flutter pub get
+
+      - name: Test subtitle storage on Windows
+        run: flutter test --no-pub test/subtitle_path_migration_test.dart test/subtitle_storage_path_policy_test.dart test/subtitle_upgrade_regression_test.dart test/subtitle_library_export_test.dart
 
       - name: Build Windows Release
         run: flutter build windows --release

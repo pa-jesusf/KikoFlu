@@ -52,6 +52,7 @@ dependencies:
   # Local Storage
   shared_preferences: ^2.2.2
   path: ^1.8.3
+  file: ^7.0.1
   sqflite: ^2.3.0
   sqflite_common_ffi: ^2.3.0
   sqlite3: ^2.9.4
@@ -77,6 +78,8 @@ dependencies:
   archive: ^3.6.1
   gbk_codec: ^0.4.0
   charset: ^2.0.1
+  # Cross-platform NFC/NFD normalization for subtitle storage paths.
+  unorm_dart: ^0.3.2
   
   # Share
   share_plus: ^10.1.4

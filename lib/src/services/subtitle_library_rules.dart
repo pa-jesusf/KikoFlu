@@ -1,6 +1,9 @@
 import 'package:archive/archive.dart';
 
 class SubtitleLibraryRules {
+  static const extensions = {
+    '.vtt', '.srt', '.lrc', '.txt', '.ass', '.ssa', '.sub', '.idx', '.sbv', '.dfxp', '.ttml',
+  };
   static const int maxPathLength = 240;
 
   static const String parsedFolderName = '已解析';
@@ -14,6 +17,12 @@ class SubtitleLibraryRules {
 
   static bool matchesWorkFolderName(String folderName) {
     return _workFolderPatterns.any((pattern) => pattern.hasMatch(folderName));
+  }
+
+  // Older libraries kept work directories directly under the library root.
+  static int? legacyWorkId(String folderName) {
+    if (!matchesWorkFolderName(folderName)) return null;
+    return int.tryParse(normalizeWorkFolderName(folderName).substring(2));
   }
 
   static String normalizeWorkFolderName(String folderName) {

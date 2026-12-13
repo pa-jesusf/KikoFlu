@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/subtitle_library_service.dart';
-import '../services/subtitle_database.dart';
+import '../services/log_service.dart';
 
 final subtitleLibraryProvider = StateNotifierProvider<SubtitleLibraryNotifier, Set<int>>((ref) {
   return SubtitleLibraryNotifier();
@@ -23,34 +23,15 @@ class SubtitleLibraryNotifier extends StateNotifier<Set<int>> {
 
   Future<void> refresh() async {
     try {
-      await SubtitleLibraryService.ensureInitialized();
-      final ids = await SubtitleDatabase.instance.getDistinctWorkIds();
+      final ids = await SubtitleLibraryService.withStorage(
+        (storage) => storage.database.getDistinctWorkIds());
       if (mounted) {
         state = ids;
       }
     } catch (e) {
-      // 数据库尚未初始化时回退到旧方式
-      final parsedFolders = await SubtitleLibraryService.getParsedSubtitleFolders();
-      
-      final ids = <int>{};
-      final regex = RegExp(r'RJ(\d+)', caseSensitive: false);
-
-      for (final folder in parsedFolders) {
-        final match = regex.firstMatch(folder);
-        if (match != null) {
-          final idStr = match.group(1);
-          if (idStr != null) {
-            final id = int.tryParse(idStr);
-            if (id != null) {
-              ids.add(id);
-            }
-          }
-        }
-      }
-
-      if (mounted) {
-        state = ids;
-      }
+      // A paused migration is not an empty library. Keep the previous state;
+      // opening/refreshing the library provides the visible retry/error path.
+      LogService.instance.captureOutput('[SubtitleLibrary] 字幕标记暂未刷新: $e');
     }
   }
 

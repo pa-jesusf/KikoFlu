@@ -92,7 +92,8 @@ class DownloadService {
     final downloadDir = await _getDownloadDirectory();
     final workDir = Directory(p.join(downloadDir.path, workId.toString()));
     if (!await workDir.exists()) {
-      await workDir.create(recursive: true);
+      // Never recreate an offline custom download root.
+      await workDir.create();
     }
     return workDir.path;
   }
@@ -1141,7 +1142,8 @@ class DownloadService {
 
     if (task.id.isEmpty) return null;
 
-    final workDir = await _getWorkDownloadDirectory(workId);
+    final root = await _getDownloadDirectory();
+    final workDir = p.join(root.path, workId.toString());
     final file = File(
       DownloadFilePathService.localPathForRelativePath(
         rootPath: workDir,
@@ -1619,11 +1621,7 @@ class DownloadService {
       // 获取下载目录
       final downloadDir = await _getDownloadDirectory();
       if (!await downloadDir.exists()) {
-        _log.warning('下载目录不存在，清空所有已完成任务', tag: 'Download');
-        _tasks.removeWhere((t) => t.status == DownloadStatus.completed);
-        _tasksController.add(List.from(_tasks));
-        await _saveTasks();
-        return;
+        throw FileSystemException('下载目录不可用，保留已完成任务', downloadDir.path);
       }
 
       // 扫描硬盘上所有的作品文件夹
@@ -1673,6 +1671,9 @@ class DownloadService {
 
       // 执行删除
       if (tasksToRemove.isNotEmpty) {
+        if (!await downloadDir.exists()) {
+          throw FileSystemException('下载目录不可用，保留已完成任务', downloadDir.path);
+        }
         _tasks.removeWhere((t) => tasksToRemove.contains(t.id));
         _log.info('删除了 ${tasksToRemove.length} 个不存在的任务', tag: 'Download');
       }

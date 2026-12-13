@@ -1,13 +1,13 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
-import 'package:path/path.dart' as path;
 
 import '../providers/lyric_provider.dart';
 import '../providers/audio_provider.dart';
 import '../services/subtitle_library_service.dart';
 import '../utils/snackbar_util.dart';
+import '../utils/subtitle_library_messages.dart';
 import '../../l10n/app_localizations.dart';
 import 'responsive_dialog.dart';
 
@@ -94,9 +94,11 @@ class _SubtitleAdjustmentDialogState
       }
 
       // 保存文件 (默认LRC格式)
-      final filePath = path.join(selectedDirectory, '$audioNameWithoutExt.lrc');
-      final file = File(filePath);
-      await file.writeAsString(lrcContent);
+      final filePath = await SubtitleLibraryService.exportSubtitleBytes(
+        selectedDirectory,
+        '$audioNameWithoutExt.lrc',
+        utf8.encode(lrcContent),
+      );
       if (!mounted) return;
 
       SnackBarUtil.showSuccess(
@@ -107,7 +109,8 @@ class _SubtitleAdjustmentDialogState
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        SnackBarUtil.showError(context, s.saveFailedWithError(e.toString()));
+        SnackBarUtil.showError(
+          context, s.saveFailedWithError(subtitleStorageErrorText(s, e)));
       }
     } finally {
       if (mounted) {
@@ -127,17 +130,6 @@ class _SubtitleAdjustmentDialogState
         throw Exception(s.noAudioPlaying);
       }
 
-      // 获取字幕库目录
-      final libraryDir =
-          await SubtitleLibraryService.getSubtitleLibraryDirectory();
-      if (!mounted) return;
-      final savedDir = Directory(
-          path.join(libraryDir.path, SubtitleLibraryService.savedFolderName));
-      if (!await savedDir.exists()) {
-        await savedDir.create(recursive: true);
-      }
-      if (!mounted) return;
-
       // 生成文件名
       final trackTitle = currentTrack.title;
       final audioNameWithoutExt =
@@ -151,21 +143,18 @@ class _SubtitleAdjustmentDialogState
         throw Exception(s.noSubtitleContentToSave);
       }
 
-      // 保存到字幕库
-      final filePath = path.join(savedDir.path, '$audioNameWithoutExt.lrc');
-      final file = File(filePath);
-      await file.writeAsString(lrcContent);
-      if (!mounted) return;
-
-      // 局部刷新缓存以便字幕库更新该目录
-      await SubtitleLibraryService.refreshDirectoryCache(savedDir.path);
+      await SubtitleLibraryService.saveSubtitleBytes(
+        '$audioNameWithoutExt.lrc',
+        utf8.encode(lrcContent),
+      );
       if (!mounted) return;
 
       SnackBarUtil.showSuccess(context, s.savedToSubtitleLibrary);
       Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        SnackBarUtil.showError(context, s.saveFailedWithError(e.toString()));
+        SnackBarUtil.showError(
+          context, s.saveFailedWithError(subtitleStorageErrorText(s, e)));
       }
     } finally {
       if (mounted) {

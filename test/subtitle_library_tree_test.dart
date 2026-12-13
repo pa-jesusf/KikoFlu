@@ -24,6 +24,24 @@ Map<String, dynamic> _file(String title, String path) {
 
 void main() {
   group('SubtitleLibraryTree', () {
+    test('search compares NFC while deletion keeps exact disk spellings', () {
+      final tree = [
+        _folder('か\u3099', '/root/か\u3099', [
+          _file('e\u0301.lrc', '/root/か\u3099/e\u0301.lrc'),
+        ]),
+        _file('other.lrc', '/root/other.lrc'),
+      ];
+      expect(SubtitleLibraryTree.filterFiles(tree, 'が'), hasLength(1));
+      expect(SubtitleLibraryTree.filterFiles(tree, 'É'), hasLength(1));
+      expect(
+        SubtitleLibraryTree.deletionTargets(
+          tree,
+          SubtitleLibraryTree.collectPaths(tree),
+        ),
+        {'/root/か\u3099': true, '/root/other.lrc': false},
+      );
+    });
+
     test('collects paths recursively', () {
       final tree = [
         _folder('RJ123456', '/root/RJ123456', [

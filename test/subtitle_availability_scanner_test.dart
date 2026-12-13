@@ -69,6 +69,8 @@ void main() {
         await File(p.join(parsedDir.path, 'track01.srt')).writeAsString('sub');
         await File(p.join(parsedDir.path, 'unmatched.srt'))
             .writeAsString('sub');
+        final legacy = await Directory(p.join(tempDir.path, '00123456')).create();
+        await File(p.join(legacy.path, 'track02.lrc')).writeAsString('legacy');
 
         final tree = [
           folderItem('Main', [
@@ -84,7 +86,7 @@ void main() {
           fileTree: tree,
         );
 
-        expect(matches, {'track01.flac'});
+        expect(matches, {'track01.flac', 'track02.wav'});
       } finally {
         await tempDir.delete(recursive: true);
       }

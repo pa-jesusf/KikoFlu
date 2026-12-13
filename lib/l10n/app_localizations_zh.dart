@@ -9,6 +9,65 @@ class SZh extends S {
   SZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get subtitleZipEncodingTitle => 'ZIP 文件名编码';
+
+  @override
+  String get subtitleZipEncodingDescription =>
+      '部分文件名没有编码标记。请选择创建压缩包时使用的编码；已明确标记为 Unicode 的文件名不受影响。';
+
+  @override
+  String get subtitleZipEncodingUtf8 => 'UTF-8（未标记）';
+
+  @override
+  String get subtitleZipEncodingCp437 => '标准 ZIP（CP437）';
+
+  @override
+  String get subtitleZipEncodingGbk => '简体中文旧编码（GBK）';
+
+  @override
+  String subtitleImportProgress(int count) {
+    return '已导入 $count 个字幕文件…';
+  }
+
+  @override
+  String subtitleImportComplete(int count) {
+    return '成功导入 $count 个字幕文件。';
+  }
+
+  @override
+  String subtitleImportPartial(int imported, int failed) {
+    return '成功导入 $imported 个，失败 $failed 个。来源文件已保留，详情请查看应用日志。';
+  }
+
+  @override
+  String get subtitleImportNoFiles => '未找到支持的字幕文件。';
+
+  @override
+  String get subtitleImportFailed => '导入未完成，来源文件和已有字幕均已保留。请查看应用日志后重试。';
+
+  @override
+  String get subtitleImportChooseExternal => '请选择字幕库以外的来源文件夹，且该文件夹不能包含字幕库。';
+
+  @override
+  String get subtitleLibraryPathConflict =>
+      '部分字幕路径未能统一，文件已保留。请查看应用日志，解决名称冲突后刷新。';
+
+  @override
+  String get downloadFolderUnavailable => '下载目录不可用。请重新连接存储设备或恢复目录访问权限后重试。';
+
+  @override
+  String get downloadFolderOverlap => '请选择与当前下载目录互不包含的文件夹。';
+
+  @override
+  String get subtitleLibraryStorageUnavailable =>
+      '字幕库操作未完成，已有文件已保留。请检查可用空间、存储权限和应用日志后重试。';
+
+  @override
+  String subtitleLibraryRelocated(int files, int errors) {
+    return '字幕库已复制并校验，原字幕库保留用于恢复。已迁移 $files 个下载文件，发生 $errors 个错误；其他文件保留在原位置。';
+  }
+
+  @override
   String get appTitle => 'KikoFlu';
 
   @override
@@ -3646,6 +3705,65 @@ class SZh extends S {
 /// The translations for Chinese, using the Han script (`zh_Hant`).
 class SZhHant extends SZh {
   SZhHant() : super('zh_Hant');
+
+  @override
+  String get subtitleZipEncodingTitle => 'ZIP 檔名編碼';
+
+  @override
+  String get subtitleZipEncodingDescription =>
+      '部分檔名沒有編碼標記。請選擇建立壓縮檔時使用的編碼；已明確標記為 Unicode 的檔名不受影響。';
+
+  @override
+  String get subtitleZipEncodingUtf8 => 'UTF-8（未標記）';
+
+  @override
+  String get subtitleZipEncodingCp437 => '標準 ZIP（CP437）';
+
+  @override
+  String get subtitleZipEncodingGbk => '簡體中文舊編碼（GBK）';
+
+  @override
+  String subtitleImportProgress(int count) {
+    return '已匯入 $count 個字幕檔案…';
+  }
+
+  @override
+  String subtitleImportComplete(int count) {
+    return '成功匯入 $count 個字幕檔案。';
+  }
+
+  @override
+  String subtitleImportPartial(int imported, int failed) {
+    return '成功匯入 $imported 個，失敗 $failed 個。來源檔案已保留，詳情請查看應用程式日誌。';
+  }
+
+  @override
+  String get subtitleImportNoFiles => '未找到支援的字幕檔案。';
+
+  @override
+  String get subtitleImportFailed => '匯入未完成，來源檔案和現有字幕均已保留。請查看應用程式日誌後重試。';
+
+  @override
+  String get subtitleImportChooseExternal => '請選擇字幕庫以外的來源資料夾，且該資料夾不能包含字幕庫。';
+
+  @override
+  String get subtitleLibraryPathConflict =>
+      '部分字幕路徑未能統一，檔案已保留。請查看應用程式日誌，解決名稱衝突後重新整理。';
+
+  @override
+  String get downloadFolderUnavailable => '下載目錄無法使用。請重新連接儲存裝置或恢復目錄存取權限後重試。';
+
+  @override
+  String get downloadFolderOverlap => '請選擇與目前下載目錄互不包含的資料夾。';
+
+  @override
+  String get subtitleLibraryStorageUnavailable =>
+      '字幕庫操作未完成，現有檔案已保留。請檢查可用空間、儲存權限和應用程式日誌後重試。';
+
+  @override
+  String subtitleLibraryRelocated(int files, int errors) {
+    return '字幕庫已複製並驗證，原字幕庫保留以供復原。已遷移 $files 個下載檔案，發生 $errors 個錯誤；其他檔案保留在原位置。';
+  }
 
   @override
   String get appTitle => 'KikoFlu';

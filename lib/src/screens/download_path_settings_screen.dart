@@ -8,6 +8,7 @@ import '../services/download_service.dart';
 import '../services/log_service.dart';
 import '../providers/settings_provider.dart';
 import '../utils/snackbar_util.dart';
+import '../utils/subtitle_library_messages.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/confirmation_dialog.dart';
 
@@ -46,12 +47,14 @@ class _DownloadPathSettingsScreenState
 
     try {
       final current = await DownloadPathService.getDownloadDirectory();
+      final available = await current.exists();
 
       if (!mounted) return;
       setState(() {
         _currentPath = current.path;
         _isLoading = false;
       });
+      if (!available) _showSnackBar(S.of(context).downloadFolderUnavailable, isError: true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -118,7 +121,7 @@ class _DownloadPathSettingsScreenState
         if (mounted) {
           Future.microtask(() {
             if (mounted) {
-              _showSnackBar(result.message);
+              _showSnackBar(subtitleRelocationMessage(S.of(context), result));
             }
           });
         }
@@ -127,7 +130,8 @@ class _DownloadPathSettingsScreenState
         if (mounted) {
           Future.microtask(() {
             if (mounted) {
-              _showSnackBar(result.message, isError: true);
+              _showSnackBar(subtitleRelocationMessage(S.of(context), result),
+                  isError: true);
             }
           });
         }
@@ -211,7 +215,8 @@ class _DownloadPathSettingsScreenState
 
       if (!result.success) {
         if (mounted) {
-          _showSnackBar(result.message, isError: true);
+          _showSnackBar(subtitleRelocationMessage(S.of(context), result),
+              isError: true);
         }
         return;
       }
@@ -220,11 +225,13 @@ class _DownloadPathSettingsScreenState
 
       // 触发重新加载
       await DownloadService.instance.reloadMetadataFromDisk();
+      if (!mounted) return;
+      ref.read(subtitleLibraryRefreshTriggerProvider.notifier).state++;
 
       // 延迟显示成功消息
       if (mounted) {
         final message = result.message.isNotEmpty
-            ? result.message
+            ? subtitleRelocationMessage(S.of(context), result)
             : S.of(context).defaultPathRestored;
         Future.microtask(() {
           if (mounted) {

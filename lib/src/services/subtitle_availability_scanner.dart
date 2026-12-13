@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../utils/file_tree_utils.dart';
+import 'subtitle_library_rules.dart';
 import 'subtitle_library_service.dart';
 
 class SubtitleAvailabilityScanner {
@@ -28,11 +29,23 @@ class SubtitleAvailabilityScanner {
       SubtitleLibraryService.parsedFolderName,
     );
 
-    for (final folderName in possibleWorkFolderNames(workId)) {
-      final folder = Directory(p.join(parsedFolderPath, folderName));
-      if (!await folder.exists()) continue;
+    final folders = [
+      for (final name in possibleWorkFolderNames(workId))
+        Directory(p.join(parsedFolderPath, name)),
+    ];
+    await for (final entry in libraryDir.list(followLinks: false)) {
+      if (entry is Directory &&
+          SubtitleLibraryRules.legacyWorkId(p.basename(entry.path)) == workId) {
+        folders.add(entry);
+      }
+    }
+    for (final folder in folders) {
+      if (await FileSystemEntity.type(folder.path, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        continue;
+      }
 
-      await for (final entity in folder.list(recursive: true)) {
+      await for (final entity in folder.list(recursive: true, followLinks: false)) {
         if (entity is! File) continue;
 
         final fileName = p.basename(entity.path);
