@@ -186,7 +186,13 @@ void main() {
         ).exists(),
         isFalse,
       );
+      await File(p.join(offline.path, '123456', 'track.mp3')).writeAsBytes([1]);
+      await File(p.join(offline.path, '123456', 'work_metadata.json'))
+          .writeAsString('{"id":123456,"title":"work","children":[]}');
       await offline.rename(downloads.path);
+      await service.reloadMetadataFromDisk();
+      expect(service.tasks.single.id, task.id);
+      expect(DownloadPathService.getCustomPath(), downloads.path);
       expect(await SubtitleLibraryService.readSubtitleBytes(saved), [3, 4]);
     },
   );
