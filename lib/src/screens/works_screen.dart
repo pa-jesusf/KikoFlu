@@ -383,7 +383,7 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
       isLoadingMore: worksState.isLoadingMore,
       hasMore: worksState.hasMore,
       error: worksState.error,
-      loadMoreError: null,
+      loadMoreError: worksState.loadMoreError,
       onLoadMore:
           worksState.displayMode == DisplayMode.all ? null : notifier.loadMore,
       onRetry: notifier.refresh,

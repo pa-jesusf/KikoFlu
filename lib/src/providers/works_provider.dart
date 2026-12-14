@@ -494,6 +494,14 @@ class WorksNotifier extends StateNotifier<WorksState> {
     setLayoutType(newLayoutType);
   }
 
+  void resetSession({required bool loggedIn}) {
+    for (final gate in _requestGates.values) {
+      gate.invalidate();
+    }
+    state = state.copyWith(modeStates: WorksState._createInitialModeStates());
+    if (loggedIn) unawaited(refresh(resetPage: true));
+  }
+
   void clearError() {
     _updateActiveModeState((modeState) => modeState.copyWith(error: null));
   }
@@ -608,15 +616,10 @@ final worksProvider = StateNotifierProvider<WorksNotifier, WorksState>((ref) {
     }
   });
 
-  // 监听用户切换，自动刷新作品列表
-  ref.listen(currentUserProvider, (previous, next) {
-    // 只有当用户真正变化时才刷新（用户名或服务器地址不同）
-    final prevUser = previous;
-    final nextUser = next;
-    if (prevUser?.name != nextUser?.name || prevUser?.host != nextUser?.host) {
-      _log.captureOutput('[WorksProvider] User changed, refreshing works list');
-      notifier.refresh();
-    }
+  ref.listen(authProvider.select((auth) => (
+    auth.host, auth.currentUser?.name, auth.token, auth.isLoggedIn,
+  )), (previous, next) {
+    notifier.resetSession(loggedIn: next.$4);
   });
 
   // 监听屏蔽列表变化，重新过滤
