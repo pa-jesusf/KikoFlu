@@ -935,6 +935,13 @@ class SJa extends S {
   String get translationTargetLanguage => 'ターゲット言語';
 
   @override
+  String get autoTranslateLyrics => '再生時に字幕を自動翻訳';
+
+  @override
+  String get autoTranslateLyricsDesc =>
+      '曲の読み込み時に選択した翻訳サービスに字幕を送信します。料金が発生する場合があります。';
+
+  @override
   String get autoSaveTranslatedLyrics => '翻訳した歌詞を自動保存';
 
   @override

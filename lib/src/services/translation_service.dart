@@ -152,6 +152,15 @@ class TranslationService {
     );
   }
 
+  Future<Locale?> targetLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    final source = prefs.getString('translation_source') ?? 'google';
+    final config = _getLanguageConfig(prefs, source);
+    return config.llmTargetLanguageName() == null ? config.targetLocale : null;
+  }
+
+  final _pending = <String, Future<String>>{};
+
   /// 翻译文本到应用当前语言
   Future<String> translate(
     String text, {
@@ -162,7 +171,6 @@ class TranslationService {
     final prefs = await SharedPreferences.getInstance();
     final source = prefs.getString('translation_source') ?? 'google';
     final config = _getLanguageConfig(prefs, source);
-    final targetLocale = config.targetLocale;
     final identity = jsonEncode([
       source,
       config.cacheSourceLang(sourceLang),
@@ -179,7 +187,34 @@ class TranslationService {
     final cached = await _getCachedTranslation(key);
     if (cached != null && (validate == null || validate(cached))) return cached;
 
-    // 失败由调用方展示，避免未经选择把同一段字幕再发送给其他服务。
+    // 同一字幕可由播放页和悬浮窗重复触发加载。共享进行中的请求，
+    // 每个调用方仍按自己的段落结构校验结果。
+    final pending = _pending.putIfAbsent(
+      key,
+      () => _request(text, sourceLang, source, config),
+    );
+    try {
+      final result = await pending;
+      if (result.trim().isEmpty ||
+          result.trimLeft().startsWith('Error:') ||
+          (validate != null && !validate(result))) {
+        throw const FormatException('翻译服务返回的内容无效');
+      }
+      // 专名、数字等可能本就不需要翻译，保留显示但不缓存为成功译文。
+      if (text.trim() != result.trim()) await _cacheTranslation(key, result);
+      return result;
+    } finally {
+      if (identical(_pending[key], pending)) _pending.remove(key);
+    }
+  }
+
+  Future<String> _request(
+    String text,
+    String? sourceLang,
+    String source,
+    _TranslationLanguageConfig config,
+  ) async {
+    final targetLocale = config.targetLocale;
     final String result;
     if (_customTranslate != null) {
       result = await _customTranslate(text);
@@ -210,13 +245,6 @@ class TranslationService {
         to: _googleTargetLang(targetLocale),
       )).text;
     }
-    if (result.trim().isEmpty ||
-        result.trimLeft().startsWith('Error:') ||
-        (validate != null && !validate(result))) {
-      throw const FormatException('翻译服务返回的内容无效');
-    }
-    // 专名、数字等可能本就不需要翻译，保留显示但不缓存为成功译文。
-    if (text.trim() != result.trim()) await _cacheTranslation(key, result);
     return result;
   }
 

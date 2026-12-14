@@ -323,6 +323,8 @@
   "translationSourceSettings": "Настройки переводчика",
   "selectTranslationProvider": "Выберите службу перевода:",
   "translationTargetLanguage": "Целевой язык",
+  "autoTranslateLyrics": "Переводить субтитры при воспроизведении",
+  "autoTranslateLyricsDesc": "При загрузке трека субтитры отправляются выбранному сервису перевода. Возможна плата за использование.",
   "autoSaveTranslatedLyrics": "Автоматически сохранять переведенный текст",
   "autoSaveTranslatedLyricsDesc": "Сохранять перевод в библиотеку; иначе показывать временно.",
   "selectTranslationTargetLanguage": "Выберите целевой язык:",

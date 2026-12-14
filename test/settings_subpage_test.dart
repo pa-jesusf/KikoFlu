@@ -182,6 +182,8 @@ void main() {
     expect(find.text('Playlist Add Mode'), findsOneWidget);
     expect(find.text('Current: Replace Mode'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Playlist Add Mode'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Playlist Add Mode'));
     await tester.pumpAndSettle();
     expect(find.text('Single-Audio Append Mode'), findsOneWidget);

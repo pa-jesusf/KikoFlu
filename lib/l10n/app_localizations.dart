@@ -1824,6 +1824,18 @@ abstract class S {
   /// **'Target Language'**
   String get translationTargetLanguage;
 
+  /// No description provided for @autoTranslateLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Translate lyrics on playback'**
+  String get autoTranslateLyrics;
+
+  /// No description provided for @autoTranslateLyricsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Send lyrics to your selected translation service when a track loads. Usage fees may apply.'**
+  String get autoTranslateLyricsDesc;
+
   /// No description provided for @autoSaveTranslatedLyrics.
   ///
   /// In en, this message translates to:

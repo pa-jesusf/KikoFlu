@@ -960,6 +960,13 @@ class SRu extends S {
   String get translationTargetLanguage => 'Целевой язык';
 
   @override
+  String get autoTranslateLyrics => 'Переводить субтитры при воспроизведении';
+
+  @override
+  String get autoTranslateLyricsDesc =>
+      'При загрузке трека субтитры отправляются выбранному сервису перевода. Возможна плата за использование.';
+
+  @override
   String get autoSaveTranslatedLyrics =>
       'Автоматически сохранять переведенный текст';
 

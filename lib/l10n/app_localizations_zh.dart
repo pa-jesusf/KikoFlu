@@ -930,6 +930,12 @@ class SZh extends S {
   String get translationTargetLanguage => '目标语言';
 
   @override
+  String get autoTranslateLyrics => '播放时自动翻译字幕';
+
+  @override
+  String get autoTranslateLyricsDesc => '加载曲目时将字幕发送到所选翻译服务，可能产生费用。';
+
+  @override
   String get autoSaveTranslatedLyrics => '自动保存翻译歌词';
 
   @override
@@ -4629,6 +4635,12 @@ class SZhHant extends SZh {
 
   @override
   String get translationTargetLanguage => '目標語言';
+
+  @override
+  String get autoTranslateLyrics => '播放時自動翻譯字幕';
+
+  @override
+  String get autoTranslateLyricsDesc => '載入曲目時會將字幕傳送至所選翻譯服務，可能產生費用。';
 
   @override
   String get autoSaveTranslatedLyrics => '自動儲存翻譯歌詞';

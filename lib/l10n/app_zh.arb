@@ -323,6 +323,8 @@
   "translationSourceSettings": "翻译源设置",
   "selectTranslationProvider": "选择翻译服务提供商：",
   "translationTargetLanguage": "目标语言",
+  "autoTranslateLyrics": "播放时自动翻译字幕",
+  "autoTranslateLyricsDesc": "加载曲目时将字幕发送到所选翻译服务，可能产生费用。",
   "autoSaveTranslatedLyrics": "自动保存翻译歌词",
   "autoSaveTranslatedLyricsDesc": "翻译后保存到字幕库；关闭时仅临时显示",
   "selectTranslationTargetLanguage": "选择目标语言：",

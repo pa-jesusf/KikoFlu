@@ -449,6 +449,8 @@
   "translationSourceSettings": "Translation Source Settings",
   "selectTranslationProvider": "Select translation service provider:",
   "translationTargetLanguage": "Target Language",
+  "autoTranslateLyrics": "Translate lyrics on playback",
+  "autoTranslateLyricsDesc": "Send lyrics to your selected translation service when a track loads. Usage fees may apply.",
   "autoSaveTranslatedLyrics": "Automatically save translated lyrics",
   "autoSaveTranslatedLyricsDesc": "Save translations to the subtitle library; otherwise show them temporarily.",
   "selectTranslationTargetLanguage": "Select target language:",

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Locale;
@@ -150,6 +151,8 @@ class LyricState {
     }
   }
 }
+
+final lyricTranslationServiceProvider = Provider((ref) => TranslationService());
 
 // 字幕控制器
 class LyricController extends StateNotifier<LyricState> {
@@ -372,6 +375,28 @@ class LyricController extends StateNotifier<LyricState> {
           error: '加载字幕失败: $e',
         ),
       );
+    } finally {
+      if (_isCurrentLoadRequest(requestId) && !state.isLoading &&
+          state.lyrics.isNotEmpty && state.error == null) {
+        unawaited(_autoTranslate(track, requestId));
+      }
+    }
+  }
+
+  Future<void> _autoTranslate(AudioTrack track, int requestId) async {
+    try {
+      final enabled = await ref.read(autoTranslateLyricsProvider.notifier).resolvedEnabled();
+      if (!enabled || !_isCurrentLoadRequest(requestId)) return;
+      final locale = await ref.read(lyricTranslationServiceProvider).targetLocale();
+      if (!_isCurrentLoadRequest(requestId) || state.isTranslated ||
+          !ref.read(autoTranslateLyricsProvider) ||
+          !_isSameTrack(track, ref.read(currentTrackProvider).value) ||
+          (locale != null && !state.needsTranslation(locale))) {
+        return;
+      }
+      await translateAndSaveCurrentLyrics(automatic: true);
+    } catch (error) {
+      _log.captureOutput('[Lyric] 自动翻译失败，保留原字幕: $error');
     }
   }
 
@@ -614,7 +639,7 @@ class LyricController extends StateNotifier<LyricState> {
   }
 
   /// 翻译当前播放字幕，完成后立即显示翻译，并按偏好设置保存到字幕库。
-  Future<String?> translateAndSaveCurrentLyrics() async {
+  Future<String?> translateAndSaveCurrentLyrics({bool automatic = false}) async {
     if (state.lyrics.isEmpty || state.isTranslating) return null;
 
     if (state.isTranslated) {
@@ -634,7 +659,7 @@ class LyricController extends StateNotifier<LyricState> {
     );
 
     try {
-      final translationService = TranslationService();
+      final translationService = ref.read(lyricTranslationServiceProvider);
 
       // 收集需要翻译的文本（跳过空行和音符占位）
       final textsToTranslate = <String>[];
@@ -658,6 +683,7 @@ class LyricController extends StateNotifier<LyricState> {
       final translatedTexts = await SubtitleTranslation(translationService).translateCues(
         textsToTranslate,
         isCurrent: () => _isCurrentTranslationRequest(requestId) &&
+            (!automatic || ref.read(autoTranslateLyricsProvider)) &&
             _isSameTrack(currentTrack, ref.read(currentTrackProvider).value),
         onProgress: (current, total) {
           if (_isCurrentTranslationRequest(requestId)) {
@@ -671,11 +697,17 @@ class LyricController extends StateNotifier<LyricState> {
       if (!_isCurrentTranslationRequest(requestId)) return null;
 
       final latestTrack = ref.read(currentTrackProvider).value;
-      if (!_isSameTrack(currentTrack, latestTrack)) {
+      if ((automatic && !ref.read(autoTranslateLyricsProvider)) ||
+          !_isSameTrack(currentTrack, latestTrack)) {
         if (_isCurrentTranslationRequest(requestId)) {
           state = state.copyWith(isTranslating: false);
         }
         return null;
+      }
+
+      if (translatedTexts.asMap().entries.every(
+          (entry) => entry.value.trim() == textsToTranslate[entry.key].trim())) {
+        throw const FormatException('翻译服务返回了原文');
       }
 
       // 构建翻译后的歌词列表（保留原时间戳）

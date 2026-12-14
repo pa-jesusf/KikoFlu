@@ -477,10 +477,16 @@ final translationSourceProvider =
 });
 
 /// Controls whether translated lyrics are written to the subtitle library.
-class AutoSaveTranslatedLyricsNotifier extends StateNotifier<bool> {
+class AutoSaveTranslatedLyricsNotifier extends LyricTranslationPreference {
   static const String preferenceKey = 'auto_save_translated_lyrics';
 
-  AutoSaveTranslatedLyricsNotifier() : super(true) {
+  AutoSaveTranslatedLyricsNotifier() : super(key: preferenceKey, initial: true);
+}
+
+class LyricTranslationPreference extends StateNotifier<bool> {
+  final String key;
+  final bool initial;
+  LyricTranslationPreference({required this.key, required this.initial}) : super(initial) {
     _preferenceLoad = _loadPreference();
   }
 
@@ -491,10 +497,10 @@ class AutoSaveTranslatedLyricsNotifier extends StateNotifier<bool> {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || _changedLocally) return;
-      state = prefs.getBool(preferenceKey) ?? true;
+      state = prefs.getBool(key) ?? initial;
     } catch (_) {
       if (!mounted || _changedLocally) return;
-      state = true;
+      state = initial;
     }
   }
 
@@ -508,7 +514,7 @@ class AutoSaveTranslatedLyricsNotifier extends StateNotifier<bool> {
     state = enabled;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(preferenceKey, enabled);
+      await prefs.setBool(key, enabled);
     } catch (_) {
       // Keep the in-memory value when persistence is unavailable.
     }
@@ -518,6 +524,11 @@ class AutoSaveTranslatedLyricsNotifier extends StateNotifier<bool> {
 final autoSaveTranslatedLyricsProvider =
     StateNotifierProvider<AutoSaveTranslatedLyricsNotifier, bool>((ref) {
   return AutoSaveTranslatedLyricsNotifier();
+});
+
+final autoTranslateLyricsProvider =
+    StateNotifierProvider<LyricTranslationPreference, bool>((ref) {
+  return LyricTranslationPreference(key: 'auto_translate_lyrics', initial: false);
 });
 
 /// 翻译语言设置

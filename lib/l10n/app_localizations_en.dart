@@ -956,6 +956,13 @@ class SEn extends S {
   String get translationTargetLanguage => 'Target Language';
 
   @override
+  String get autoTranslateLyrics => 'Translate lyrics on playback';
+
+  @override
+  String get autoTranslateLyricsDesc =>
+      'Send lyrics to your selected translation service when a track loads. Usage fees may apply.';
+
+  @override
   String get autoSaveTranslatedLyrics => 'Automatically save translated lyrics';
 
   @override
