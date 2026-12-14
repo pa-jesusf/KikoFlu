@@ -37,7 +37,7 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Stream<PlayerState> get playerStateStream => states.stream;
   @override
-  Duration get position => Duration.zero;
+  Duration position = Duration.zero;
   @override
   Duration get duration => const Duration(minutes: 10);
   @override
@@ -65,6 +65,7 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Future<void> seek(Duration? position, {int? index}) async {
     seeks++;
+    this.position = position ?? Duration.zero;
     await seeking?.future;
     processingState = ProcessingState.ready;
   }
@@ -138,6 +139,32 @@ void main() {
       player.complete();
       await tester.pump();
       expect(service.currentIndex, 1);
+      timer.dispose();
+      await service.dispose();
+    },
+    skip: !Platform.isMacOS,
+  );
+
+  testWidgets(
+    'macOS replays after the position fallback pauses a ready player',
+    (tester) async {
+      final player = _Player();
+      final service = _Service(player, queue: [_first, _second]);
+      final timer = SleepTimerController(
+        service,
+        pause: service.pause,
+        now: tester.binding.clock.now,
+      );
+      timer.setTimer(const Duration(seconds: 1), finishCurrentTrack: true);
+      await tester.pump(const Duration(seconds: 1));
+      player.position = player.duration - const Duration(milliseconds: 20);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(player.processingState, ProcessingState.ready);
+      expect(player.playing, isFalse);
+      await service.play();
+      expect(player.seeks, 1);
+      expect(player.position, Duration.zero);
+      expect(player.playing, isTrue);
       timer.dispose();
       await service.dispose();
     },

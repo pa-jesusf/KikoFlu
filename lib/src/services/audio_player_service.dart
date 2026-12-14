@@ -275,7 +275,9 @@ class AudioPlayerService {
 
     // Listen to player state changes
     _player.playerStateStream.listen((state) {
-      if (state.playing && state.processingState == ProcessingState.completed) {
+      if (!_isSwitchingTrack &&
+          state.playing &&
+          state.processingState == ProcessingState.completed) {
         if (Platform.isMacOS) {
           // macOS: Use dedicated handler to prevent duplicate triggers
           if (!_completionHandled) {
@@ -304,7 +306,8 @@ class AudioPlayerService {
         }
 
         // Fallback: detect completion when position reaches duration
-        if (duration != null &&
+        if (!_isSwitchingTrack &&
+            duration != null &&
             position >= duration - const Duration(milliseconds: 100) &&
             _player.playing &&
             !_completionHandled) {
@@ -804,7 +807,7 @@ class AudioPlayerService {
       final processingState = _player.processingState;
       final playing = _player.playing;
 
-      if (playing && !_completionHandled) {
+      if (playing && !_isSwitchingTrack && !_completionHandled) {
         // Check if track is completed
         if (processingState == ProcessingState.completed) {
           _completionHandled = true;
@@ -821,12 +824,10 @@ class AudioPlayerService {
 
   // Playback controls
   Future<void> play() async {
-    if (Platform.isMacOS &&
-        _completionHandled &&
-        !_player.playing &&
-        _player.processingState == ProcessingState.completed) {
-      final request = _loadGeneration;
-      final pause = _pauseGeneration;
+    final request = _loadGeneration;
+    final pause = _pauseGeneration;
+    // 位置兜底也会在 ready 状态触发曲终。换曲和主动定位都会重置标记。
+    if (Platform.isMacOS && _completionHandled && !_player.playing) {
       await seek(Duration.zero);
       if (request != _loadGeneration || pause != _pauseGeneration) return;
     }
@@ -849,7 +850,10 @@ class AudioPlayerService {
     if (Platform.isMacOS &&
         _player.processingState == ProcessingState.completed) {
       Future.delayed(const Duration(milliseconds: 100), () {
-        if (!_completionHandled) {
+        if (request == _loadGeneration &&
+            pause == _pauseGeneration &&
+            _player.processingState == ProcessingState.completed &&
+            !_completionHandled) {
           _completionHandled = true;
           unawaited(_handleTrackCompletion());
         }
