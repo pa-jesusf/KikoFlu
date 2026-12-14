@@ -360,7 +360,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           isLoggedIn: true,
           isLoading: generation != _generation && state.isLoading,
         );
-        return generation == _generation;
+        // 已通过激活前的检查并提交账号，后续请求单独发布自己的结果。
+        return true;
       });
     } catch (e) {
       if (!mounted || generation != _generation || silent) return false;
@@ -389,7 +390,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
       }
 
-      state = state.copyWith(isLoading: false, error: errorMessage);
+      await _publish(() async {
+        if (mounted && generation == _generation) {
+          state = state.copyWith(isLoading: false, error: errorMessage);
+        }
+      });
       return false;
     } finally {
       candidate.dispose();
