@@ -13,6 +13,7 @@ import '../models/audio_track.dart';
 import '../models/playback_repeat_mode.dart';
 import '../models/audio_gain_settings.dart';
 import 'cache_service.dart';
+import 'floating_lyric_service.dart';
 import 'caching_stream_audio_source.dart';
 import 'audio_haptics_service.dart';
 import 'log_service.dart';
@@ -1628,6 +1629,8 @@ class _AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> onTaskRemoved() async {
+    // 仅移除最近任务时关闭窗口，普通切后台或 Activity 重建继续显示。
+    if (Platform.isAndroid) await FloatingLyricService.instance.hide();
     await stop();
   }
 
