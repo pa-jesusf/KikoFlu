@@ -218,6 +218,28 @@ void main() {
     expect(container.read(worksProvider).loadMoreError,isNull);
   });
 
+  test('an identical first page in a new session gets fresh paging state', () async {
+    final api = _PagingApiService();
+    final container = _createContainer(api);
+    final notifier = container.read(worksProvider.notifier);
+    notifier.setDisplayMode(DisplayMode.popular);
+    await _settle();
+    final first = container.read(worksProvider);
+    final old = api.pendingPopular = Completer<void>();
+    final previous = notifier.loadMore();
+    api.pendingPopular = null;
+    notifier.resetSession(loggedIn: true);
+    await _settle();
+    final next = container.read(worksProvider);
+    expect(next.works.last.id, first.works.last.id);
+    expect(next.sessionRevision, isNot(first.sessionRevision));
+    await notifier.loadMore();
+    old.complete();
+    await previous;
+    expect(container.read(worksProvider).currentPage, 2);
+    expect(container.read(worksProvider).sessionRevision, next.sessionRevision);
+  });
+
   test('session reset clears hidden feeds and rejects late responses', () async {
     final api = _PagingApiService();
     final container = _createContainer(api);
