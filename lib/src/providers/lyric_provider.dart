@@ -652,6 +652,11 @@ class LyricController extends StateNotifier<LyricState> {
     final sourceOffset = state.timelineOffset;
     final currentTrack = ref.read(currentTrackProvider).value;
 
+    bool stillCurrent() =>
+        _isCurrentTranslationRequest(requestId) &&
+        (!automatic || ref.read(autoTranslateLyricsProvider)) &&
+        _isSameTrack(currentTrack, ref.read(currentTrackProvider).value);
+
     state = state.copyWith(
       isTranslating: true,
       translatedCount: 0,
@@ -673,18 +678,11 @@ class LyricController extends StateNotifier<LyricState> {
         }
       }
 
-      if (textsToTranslate.isEmpty) {
-        if (_isCurrentTranslationRequest(requestId)) {
-          state = state.copyWith(isTranslating: false);
-        }
-        return null;
-      }
+      if (textsToTranslate.isEmpty || !stillCurrent()) return null;
 
       final translatedTexts = await SubtitleTranslation(translationService).translateCues(
         textsToTranslate,
-        isCurrent: () => _isCurrentTranslationRequest(requestId) &&
-            (!automatic || ref.read(autoTranslateLyricsProvider)) &&
-            _isSameTrack(currentTrack, ref.read(currentTrackProvider).value),
+        isCurrent: stillCurrent,
         onProgress: (current, total) {
           if (_isCurrentTranslationRequest(requestId)) {
             state = state.copyWith(
@@ -694,16 +692,7 @@ class LyricController extends StateNotifier<LyricState> {
           }
         },
       );
-      if (!_isCurrentTranslationRequest(requestId)) return null;
-
-      final latestTrack = ref.read(currentTrackProvider).value;
-      if ((automatic && !ref.read(autoTranslateLyricsProvider)) ||
-          !_isSameTrack(currentTrack, latestTrack)) {
-        if (_isCurrentTranslationRequest(requestId)) {
-          state = state.copyWith(isTranslating: false);
-        }
-        return null;
-      }
+      if (!stillCurrent()) return null;
 
       if (translatedTexts.asMap().entries.every(
           (entry) => entry.value.trim() == textsToTranslate[entry.key].trim())) {
@@ -720,20 +709,18 @@ class LyricController extends StateNotifier<LyricState> {
       final shouldAutoSave = await ref
           .read(autoSaveTranslatedLyricsProvider.notifier)
           .resolvedEnabled();
-      if (!_isCurrentTranslationRequest(requestId) ||
-          !_isSameTrack(currentTrack, ref.read(currentTrackProvider).value)) {
-        return null;
-      }
+      if (!stillCurrent()) return null;
 
       final savedPath = shouldAutoSave
           ? await _saveTranslatedLyricsToLibrary(
               translated,
-              requestId: requestId,
+              isCurrentRequest: () => stillCurrent() &&
+                  ref.read(autoSaveTranslatedLyricsProvider),
               currentTrack: currentTrack,
               timelineOffset: sourceOffset,
             )
           : null;
-      if (!_isCurrentTranslationRequest(requestId)) return null;
+      if (!stillCurrent()) return null;
 
       state = state.copyWith(
         translatedLyrics: translated,
@@ -746,34 +733,39 @@ class LyricController extends StateNotifier<LyricState> {
       return savedPath;
     } catch (e) {
       _log.captureOutput('[Lyric] 翻译失败: $e');
-      if (_isCurrentTranslationRequest(requestId)) {
+      rethrow;
+    } finally {
+      if (_isCurrentTranslationRequest(requestId) && state.isTranslating) {
         state = state.copyWith(isTranslating: false);
       }
-      rethrow;
     }
   }
 
   Future<String?> _saveTranslatedLyricsToLibrary(
     List<LyricLine> lyrics, {
-    required int requestId,
+    required bool Function() isCurrentRequest,
     required AudioTrack? currentTrack,
     required Duration timelineOffset,
   }) async {
-    bool isCurrentRequest() =>
-        _isCurrentTranslationRequest(requestId) &&
-        _isSameTrack(currentTrack, ref.read(currentTrackProvider).value);
-
     if (currentTrack == null || lyrics.isEmpty || !isCurrentRequest()) {
       return null;
     }
 
     final name = SubtitleLibraryService.removeAudioExtension(currentTrack.title);
-    final content = _exportLyricLines(lyrics, format: 'lrc',
-      timelineOffset: timelineOffset);
+    // LRC 的一条时间戳只能承载一行，多行译文用 VTT 保留原来的段落。
+    final format = lyrics.any((line) => line.text.contains('\n')) ? 'vtt' : 'lrc';
+    final content = _exportLyricLines(
+      lyrics,
+      format: format,
+      timelineOffset: timelineOffset,
+    );
     if (content.isEmpty) return null;
     try {
-      return await SubtitleLibraryService.saveSubtitleBytes('$name.lrc',
-        utf8.encode(content), stillCurrent: isCurrentRequest);
+      return await SubtitleLibraryService.saveSubtitleBytes(
+        '$name.$format',
+        utf8.encode(content),
+        stillCurrent: isCurrentRequest,
+      );
     } on SubtitleWriteCancelled {
       return null;
     }
@@ -831,8 +823,9 @@ class LyricController extends StateNotifier<LyricState> {
         final minutes = lyric.startTime.inMinutes;
         final seconds = lyric.startTime.inSeconds % 60;
         final centiseconds = (lyric.startTime.inMilliseconds % 1000) ~/ 10;
+        final line = lyric.text.replaceAll(RegExp(r'[\r\n]+'), ' ');
         buffer.writeln(
-            '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${centiseconds.toString().padLeft(2, '0')}]${lyric.text}');
+            '[${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${centiseconds.toString().padLeft(2, '0')}]$line');
       }
     } else if (format == 'vtt') {
       // WebVTT 格式
