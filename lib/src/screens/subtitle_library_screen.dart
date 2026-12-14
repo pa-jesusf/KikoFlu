@@ -328,9 +328,9 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
                 value: SubtitleZipLegacyEncoding.gbk,
                 title: Text(l10n.subtitleZipEncodingGbk),
               ),
-              RadioOption(
+              const RadioOption(
                 value: SubtitleZipLegacyEncoding.shiftJis,
-                title: const Text('Shift-JIS'),
+                title: Text('Shift-JIS'),
               ),
             ],
             onChanged: (value) {

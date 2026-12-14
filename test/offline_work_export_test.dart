@@ -15,8 +15,9 @@ void main() {
         '${sub.path}/a.mp3',
       ).writeAsBytes(List.filled(2100000, 65));
       await File('${sub.path}/b.downloading').writeAsBytes([1]);
-      if (!Platform.isWindows)
+      if (!Platform.isWindows) {
         await Link('${work.path}/linked').create(file.path);
+      }
       for (final fail in [false, true]) {
         late File output;
         final result = exportOfflineWork(
