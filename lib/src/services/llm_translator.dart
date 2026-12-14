@@ -3,7 +3,6 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/llm_api_protocol.dart';
 import '../providers/settings_provider.dart';
-import 'log_service.dart';
 import 'translation_service.dart';
 
 class LLMTranslator {
@@ -51,7 +50,7 @@ class LLMTranslator {
           : savedPrompt;
 
       if (apiKey.isEmpty) {
-        return 'Error: API Key is missing. Please configure LLM settings.';
+        throw StateError('请先配置翻译服务的 API Key');
       }
 
       final response = await _dio.post(
@@ -68,23 +67,20 @@ class LLMTranslator {
         ),
       );
 
-      if (response.statusCode == 200) {
-        return extractTranslatedText(
-              protocol: apiProtocol,
-              data: response.data,
-            ) ??
-            text;
+      final result = extractTranslatedText(
+        protocol: apiProtocol,
+        data: response.data,
+      );
+      if (response.statusCode != 200 ||
+          result == null ||
+          result.trim().isEmpty) {
+        throw const FormatException('翻译服务没有返回有效正文');
       }
-      return text;
-    } catch (e) {
-      logOutput('LLM translation error: $e');
-      if (e is DioException) {
-        if (e.response != null) {
-          logOutput('Response data: ${e.response?.data}');
-          return 'Error: ${e.response?.statusCode} - ${e.response?.statusMessage}';
-        }
-      }
-      return text;
+      return result;
+    } on DioException catch (error) {
+      throw StateError(
+        '翻译请求失败 (${error.response?.statusCode ?? error.type.name})',
+      );
     }
   }
 

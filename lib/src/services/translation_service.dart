@@ -1,21 +1,25 @@
 import 'dart:ui';
+import 'package:crypto/crypto.dart';
 import 'package:translator/translator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'youdao_translator.dart';
 import 'microsoft_translator.dart';
 import 'llm_translator.dart';
 import 'log_service.dart';
 import '../providers/settings_provider.dart';
-import '../utils/global_keys.dart';
 
 final _log = LogService.instance;
 
 class TranslationService {
   static final TranslationService _instance = TranslationService._internal();
   factory TranslationService() => _instance;
-  TranslationService._internal();
+  TranslationService._internal() : _customTranslate = null;
+
+  @visibleForTesting
+  TranslationService.forTesting(this._customTranslate);
+  final Future<String> Function(String text)? _customTranslate;
 
   final GoogleTranslator _googleTranslator = GoogleTranslator();
   final YoudaoTranslator _youdaoTranslator = YoudaoTranslator();
@@ -45,7 +49,8 @@ class TranslationService {
           TranslationLanguagePreferencesNotifier.keyTargetLanguage,
         ),
       ),
-      customTargetLanguage: prefs.getString(
+      customTargetLanguage:
+          prefs.getString(
             TranslationLanguagePreferencesNotifier.keyCustomTargetLanguage,
           ) ??
           '',
@@ -91,7 +96,8 @@ class TranslationService {
 
   /// 获取 LLM 翻译目标语言名称
   static String llmTargetLanguageName(Locale locale) {
-    final isTraditional = locale.scriptCode == 'Hant' ||
+    final isTraditional =
+        locale.scriptCode == 'Hant' ||
         locale.countryCode == 'TW' ||
         locale.countryCode == 'HK';
     switch (locale.languageCode) {
@@ -117,8 +123,9 @@ class TranslationService {
     String? targetLanguageName,
   }) {
     final langName = targetLanguageName ?? llmTargetLanguageName(locale);
-    final sourceInstruction =
-        sourceLanguageName == null ? '' : ' from $sourceLanguageName';
+    final sourceInstruction = sourceLanguageName == null
+        ? ''
+        : ' from $sourceLanguageName';
     return 'You are a professional translator. Translate the following text$sourceInstruction into $langName. Output ONLY the translated text without any explanations, notes, or markdown code blocks.';
   }
 
@@ -146,111 +153,78 @@ class TranslationService {
   }
 
   /// 翻译文本到应用当前语言
-  Future<String> translate(String text, {String? sourceLang}) async {
-    if (text.isEmpty) return text;
-
+  Future<String> translate(
+    String text, {
+    String? sourceLang,
+    bool Function(String)? validate,
+  }) async {
+    if (text.trim().isEmpty) return text;
     final prefs = await SharedPreferences.getInstance();
-    final selectedSource = prefs.getString('translation_source') ?? 'google';
-    final languageConfig = _getLanguageConfig(prefs, selectedSource);
-    final cacheSourceLang = languageConfig.cacheSourceLang(sourceLang);
-    final cacheTargetLang = languageConfig.cacheTargetLang();
-    final targetLocale = languageConfig.targetLocale;
+    final source = prefs.getString('translation_source') ?? 'google';
+    final config = _getLanguageConfig(prefs, source);
+    final targetLocale = config.targetLocale;
+    final identity = jsonEncode([
+      source,
+      config.cacheSourceLang(sourceLang),
+      config.cacheTargetLang(),
+      if (source == 'llm') ...[
+        prefs.getString(LLMSettingsNotifier.apiUrlPreferenceKey),
+        prefs.getString(LLMSettingsNotifier.apiProtocolPreferenceKey),
+        prefs.getString(LLMSettingsNotifier.modelPreferenceKey),
+        prefs.getString(LLMSettingsNotifier.promptPreferenceKey),
+      ],
+      text,
+    ]);
+    final key = '${_cachePrefix}v2_${sha256.convert(utf8.encode(identity))}';
+    final cached = await _getCachedTranslation(key);
+    if (cached != null && (validate == null || validate(cached))) return cached;
 
-    // 检查缓存
-    final cachedTranslation =
-        await _getCachedTranslation(text, cacheSourceLang, cacheTargetLang);
-    if (cachedTranslation != null) {
-      return cachedTranslation;
+    // 失败由调用方展示，避免未经选择把同一段字幕再发送给其他服务。
+    final String result;
+    if (_customTranslate != null) {
+      result = await _customTranslate(text);
+    } else if (source == 'youdao') {
+      result = await _youdaoTranslator.translate(
+        text,
+        sourceLang: config.youdaoSourceLang(sourceLang),
+        targetLang: _youdaoTargetLang(targetLocale),
+      );
+    } else if (source == 'microsoft') {
+      result = await _microsoftTranslator.translate(
+        text,
+        sourceLang: config.microsoftSourceLang(sourceLang),
+        targetLang: _microsoftTargetLang(targetLocale),
+      );
+    } else if (source == 'llm') {
+      result = await _llmTranslator.translate(
+        text,
+        sourceLang: config.llmSourceLanguageName(sourceLang),
+        locale: targetLocale,
+        sourceLanguageName: config.llmSourceLanguageName(sourceLang),
+        targetLanguageName: config.llmTargetLanguageName(),
+      );
+    } else {
+      result = (await _googleTranslator.translate(
+        text,
+        from: config.googleSourceLang(sourceLang),
+        to: _googleTargetLang(targetLocale),
+      )).text;
     }
-
-    // 构建尝试列表
-    final sourcesToTry = <String>[selectedSource];
-
-    // 默认回退顺序
-    final fallbackOrder = ['youdao', 'microsoft', 'google', 'llm'];
-
-    for (final source in fallbackOrder) {
-      if (source == selectedSource) continue;
-
-      // 特殊检查 LLM
-      if (source == 'llm') {
-        final apiKey = prefs.getString('llm_settings_api_key') ?? '';
-        if (apiKey.isEmpty) continue;
-      }
-
-      sourcesToTry.add(source);
+    if (result.trim().isEmpty ||
+        result.trimLeft().startsWith('Error:') ||
+        (validate != null && !validate(result))) {
+      throw const FormatException('翻译服务返回的内容无效');
     }
-
-    for (final source in sourcesToTry) {
-      try {
-        String result;
-        if (source == 'youdao') {
-          result = await _youdaoTranslator.translate(text,
-              sourceLang: languageConfig.youdaoSourceLang(sourceLang),
-              targetLang: _youdaoTargetLang(targetLocale));
-        } else if (source == 'microsoft') {
-          result = await _microsoftTranslator.translate(text,
-              sourceLang: languageConfig.microsoftSourceLang(sourceLang),
-              targetLang: _microsoftTargetLang(targetLocale));
-        } else if (source == 'llm') {
-          result = await _llmTranslator.translate(text,
-              sourceLang: languageConfig.llmSourceLanguageName(sourceLang),
-              locale: targetLocale,
-              sourceLanguageName:
-                  languageConfig.llmSourceLanguageName(sourceLang),
-              targetLanguageName: languageConfig.llmTargetLanguageName());
-        } else {
-          // Google 翻译
-          final translation = await _googleTranslator.translate(
-            text,
-            from: languageConfig.googleSourceLang(sourceLang),
-            to: _googleTargetLang(targetLocale),
-          );
-          result = translation.text;
-        }
-
-        // 如果成功且不是首选源，提示用户
-        if (source != selectedSource) {
-          _showFallbackNotification(source);
-        }
-
-        // 缓存结果
-        await _cacheTranslation(text, result, cacheSourceLang, cacheTargetLang);
-
-        return result;
-      } catch (e) {
-        _log.captureOutput('Translation error with $source: $e');
-        // 继续尝试下一个
-      }
-    }
-
-    return text; // 所有尝试都失败，返回原文
-  }
-
-  void _showFallbackNotification(String sourceName) {
-    String displayName = sourceName;
-    if (sourceName == 'youdao') {
-      displayName = 'Youdao 翻译';
-    } else if (sourceName == 'microsoft') {
-      displayName = 'Microsoft 翻译';
-    } else if (sourceName == 'google') {
-      displayName = 'Google 翻译';
-    } else if (sourceName == 'llm') {
-      displayName = 'LLM 翻译';
-    }
-
-    rootScaffoldMessengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: Text('翻译失败，已自动切换至 $displayName'),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    // 专名、数字等可能本就不需要翻译，保留显示但不缓存为成功译文。
+    if (text.trim() != result.trim()) await _cacheTranslation(key, result);
+    return result;
   }
 
   /// 批量翻译
-  Future<List<String>> translateBatch(List<String> texts,
-      {String? sourceLang}) async {
+  Future<List<String>> translateBatch(
+    List<String> texts, {
+    String? sourceLang,
+  }) async {
     if (texts.isEmpty) return [];
 
     // 获取并发设置
@@ -273,8 +247,10 @@ class TranslationService {
         index = currentIndex++;
 
         try {
-          final translated =
-              await translate(texts[index], sourceLang: sourceLang);
+          final translated = await translate(
+            texts[index],
+            sourceLang: sourceLang,
+          );
           results[index] = translated;
         } catch (e) {
           _log.captureOutput('Translation batch item $index failed: $e');
@@ -323,8 +299,9 @@ class TranslationService {
         }
 
         for (int i = 0; i < line.length; i += maxChunkSize) {
-          final endIndex =
-              (i + maxChunkSize > line.length) ? line.length : i + maxChunkSize;
+          final endIndex = (i + maxChunkSize > line.length)
+              ? line.length
+              : i + maxChunkSize;
           chunks.add(line.substring(i, endIndex));
         }
       } else {
@@ -361,12 +338,14 @@ class TranslationService {
         index = currentIndex++;
 
         try {
-          final translated =
-              await translate(chunks[index], sourceLang: sourceLang);
+          final translated = await translate(
+            chunks[index],
+            sourceLang: sourceLang,
+          );
           results[index] = translated;
         } catch (e) {
           _log.captureOutput('Translation chunk $index failed: $e');
-          results[index] = chunks[index];
+          rethrow;
         } finally {
           completedCount++;
           onProgress?.call(completedCount, chunks.length);
@@ -381,11 +360,9 @@ class TranslationService {
   }
 
   /// 获取缓存的翻译
-  Future<String?> _getCachedTranslation(
-      String text, String sourceLang, String targetLang) async {
+  Future<String?> _getCachedTranslation(String key) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final key = _getCacheKey(text, sourceLang, targetLang);
       final cached = prefs.getString(key);
       if (cached != null) {
         final data = json.decode(cached);
@@ -403,11 +380,9 @@ class TranslationService {
   }
 
   /// 缓存翻译结果
-  Future<void> _cacheTranslation(String text, String translation,
-      String sourceLang, String targetLang) async {
+  Future<void> _cacheTranslation(String key, String translation) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final key = _getCacheKey(text, sourceLang, targetLang);
       final data = json.encode({
         'translation': translation,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
@@ -416,11 +391,6 @@ class TranslationService {
     } catch (e) {
       _log.captureOutput('Cache write error: $e');
     }
-  }
-
-  /// 生成缓存键（包含目标语言）
-  String _getCacheKey(String text, String sourceLang, String targetLang) {
-    return '$_cachePrefix${sourceLang}_${targetLang}_${text.hashCode}';
   }
 
   /// 清除所有翻译缓存
@@ -510,13 +480,11 @@ class _TranslationLanguageConfig {
       'zh-cn' ||
       'zh-hans' ||
       'zh_chs' ||
-      'zh-chs' =>
-        'Simplified Chinese (zh-CN)',
+      'zh-chs' => 'Simplified Chinese (zh-CN)',
       'zh-tw' ||
       'zh-hant' ||
       'zh_cht' ||
-      'zh-cht' =>
-        'Traditional Chinese (zh-TW)',
+      'zh-cht' => 'Traditional Chinese (zh-TW)',
       'en' => 'English',
       'ja' => 'Japanese',
       'ru' => 'Russian',

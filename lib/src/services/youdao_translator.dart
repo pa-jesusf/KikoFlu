@@ -65,6 +65,7 @@ class YoudaoTranslator {
           final sb = StringBuffer();
           for (var result in results) {
             if (result is List) {
+              if (sb.isNotEmpty) sb.writeln();
               for (var item in result) {
                 if (item['tgt'] != null) {
                   sb.write(item['tgt']);
@@ -75,10 +76,10 @@ class YoudaoTranslator {
           return sb.toString();
         }
       }
-      return text;
+      throw const FormatException('翻译响应没有译文');
     } catch (e) {
       logOutput('Youdao translation error: $e');
-      return text;
+      rethrow;
     }
   }
 

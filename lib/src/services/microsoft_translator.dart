@@ -113,15 +113,15 @@ class MicrosoftTranslator {
           if (first is Map && first['translations'] is List) {
             final translations = first['translations'] as List;
             if (translations.isNotEmpty) {
-              return translations[0]['text'] ?? text;
+              return translations[0]['text'] as String;
             }
           }
         }
       }
-      return text;
+      throw const FormatException('翻译响应没有译文');
     } catch (e) {
       logOutput('Microsoft translation error: $e');
-      return text;
+      rethrow;
     }
   }
 
