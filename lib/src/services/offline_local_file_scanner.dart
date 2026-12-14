@@ -188,9 +188,6 @@ class OfflineLocalFileScanner {
     await for (final entity in directory.list(followLinks: false)) {
       entities.add(entity);
     }
-    entities.sort(
-      (a, b) => p.basename(a.path).compareTo(p.basename(b.path)),
-    );
 
     for (final entity in entities) {
       final title = p.basename(entity.path);

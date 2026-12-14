@@ -288,6 +288,23 @@ void main() {
       );
     });
 
+    test('local tracks and nested folders use natural order', () async {
+      final root = await Directory.systemTemp.createTemp('natural-');
+      addTearDown(() => root.delete(recursive: true));
+      for (final number in [10, 2, 1]) {
+        final dir = await Directory(p.join(root.path,'Disc $number')).create();
+        for (final track in [10, 2]) {
+          await File(p.join(dir.path,'曲目$track.mp3')).writeAsString('x');
+        }
+      }
+      final result = await const OfflineLocalFileScanner().scan(
+        fileTree: [], workDirPath: root.path,
+      );
+      expect(result.files.map((item) => item['title']),['Disc 1','Disc 2','Disc 10']);
+      final children = result.files.first['children'] as List;
+      expect(children.map((item) => item['title']),['曲目2.mp3','曲目10.mp3']);
+    });
+
     test('sorts existing metadata and newly discovered files together',
         () async {
       final workDir = await Directory.systemTemp.createTemp(

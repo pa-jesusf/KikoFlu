@@ -40,9 +40,29 @@ class FileTreeUtils {
     items.sort((a, b) => compareTitles(titleOf(a), titleOf(b)));
   }
 
+  static final _nameParts = RegExp(r'[0-9]+|[^0-9]+');
+
   static int compareTitles(String a, String b) {
-    final lowerCompare = a.toLowerCase().compareTo(b.toLowerCase());
-    return lowerCompare != 0 ? lowerCompare : a.compareTo(b);
+    final left = a.toLowerCase();
+    final right = b.toLowerCase();
+    final x = _nameParts.allMatches(left).iterator;
+    final y = _nameParts.allMatches(right).iterator;
+    while (x.moveNext()) {
+      if (!y.moveNext()) return 1;
+      final first = x.current[0]!;
+      final second = y.current[0]!;
+      if (first == second) continue;
+      final n = BigInt.tryParse(first);
+      final m = BigInt.tryParse(second);
+      if (n != null && m != null) {
+        if (n != m) return n.compareTo(m);
+        continue;
+      }
+      return first.compareTo(second);
+    }
+    if (y.moveNext()) return -1;
+    final order = left.compareTo(right);
+    return order != 0 ? order : a.compareTo(b);
   }
 
   static dynamic property(
