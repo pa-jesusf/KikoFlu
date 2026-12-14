@@ -995,39 +995,24 @@ class DownloadService {
       _cancelTokens.remove(taskId);
     }
 
-    // 删除文件
     if (task.status == DownloadStatus.completed) {
-      final workDir = await _getWorkDownloadDirectory(workId);
-      final file = File(
-        DownloadFilePathService.localPathForRelativePath(
-          rootPath: workDir,
-          relativePath: task.fileName,
-        ),
-      );
-      if (await file.exists()) {
-        await file.delete();
-      }
-    }
-
-    // 从任务列表中移除
-    _tasks.removeWhere((t) => t.id == taskId);
-
-    // 检查该作品是否还有其他任务
-    final remainingTasks = _tasks.where((t) => t.workId == workId).toList();
-    if (remainingTasks.isEmpty) {
-      // 如果没有其他任务了，删除整个作品文件夹
-      try {
-        final workDir = await _getWorkDownloadDirectory(workId);
-        final dir = Directory(workDir);
-        if (await dir.exists()) {
-          await dir.delete(recursive: true);
-          _log.info('已删除作品文件夹: $workDir', tag: 'Download');
+      // 旧任务没有保存作品目录名。多个同编号目录时不能猜测要删哪一份。
+      final root = await _getDownloadDirectory();
+      Directory? work;
+      await for (final entry in root.list(followLinks: false)) {
+        if (entry is! Directory ||
+            _localMetadataService.parseWorkFolder(entry)?.id != workId) {
+          continue;
         }
-      } catch (e) {
-        _log.error('删除作品文件夹失败: $e', tag: 'Download');
+        if (work != null) throw StateError('存在多个同编号作品目录，请先确认文件位置');
+        work = entry;
       }
+      if (work == null) throw StateError('找不到作品目录，请重新扫描');
+      await deleteFile(workId, task.fileName, workDirPath: work.path);
+      return;
     }
 
+    _tasks.removeWhere((t) => t.id == taskId);
     await _saveTasks();
     _tasksController.add(List.from(_tasks));
   }
@@ -1052,6 +1037,12 @@ class DownloadService {
         throw Exception('文件不存在');
       }
 
+      final root = await Directory(workDir).resolveSymbolicLinks();
+      if (!p.isWithin(root, await file.resolveSymbolicLinks()) ||
+          await FileSystemEntity.isLink(file.path)) {
+        throw FileSystemException('文件不在作品目录内', file.path);
+      }
+
       // 删除文件
       await file.delete();
       _log.info('已删除文件: $relativePath', tag: 'Download');
@@ -1067,24 +1058,22 @@ class DownloadService {
             t.status == DownloadStatus.completed,
       );
 
-      // 检查该作品是否还有其他文件
-      final workDirObj = Directory(workDir);
-      if (await workDirObj.exists()) {
-        final contents = await workDirObj.list().toList();
-        // 只剩下 metadata 和 cover 文件时，删除整个作品文件夹
-        final hasOtherFiles = contents.any((entity) {
-          final name = entity.path.split(Platform.pathSeparator).last;
-          return !LocalWorkMetadataService.shouldSkipMetadataFile(
-            name,
-            isRoot: true,
-          );
-        });
-
-        if (!hasOtherFiles) {
-          await workDirObj.delete(recursive: true);
-          _log.info('作品文件夹已空，已删除: $workDir', tag: 'Download');
-          // 删除所有相关任务
-          _tasks.removeWhere((t) => t.workId == workId);
+      // 扫描时忽略的文件也可能属于用户或正在下载。只逐个清理应用创建的
+      // 元数据，最后以非递归删除保证并发新增的文件不会被带走。
+      if (!_tasks.any((t) => t.workId == workId)) {
+        try {
+          final dir = Directory(workDir);
+          final contents = await dir.list(followLinks: false).toList();
+          if (contents.every((entry) => entry is File &&
+              {LocalWorkMetadataService.metadataFileName, 'cover.jpg'}
+                  .contains(p.basename(entry.path)))) {
+            for (final entry in contents) {
+              await entry.delete();
+            }
+            await dir.delete();
+          }
+        } on FileSystemException catch (e) {
+          _log.warning('保留未清理的作品目录: $e', tag: 'Download');
         }
       }
 
