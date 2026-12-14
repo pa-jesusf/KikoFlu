@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
@@ -179,22 +180,39 @@ class DownloadService {
     }
   }
 
-  static Options downloadOptions(String url) {
+  static String currentRequestOwner() {
+    final host = StorageService.getString('server_host') ?? '';
+    final user = StorageService.getMap('current_user')?['name'];
+    return sha256.convert(utf8.encode(jsonEncode([host, user]))).toString();
+  }
+
+  static Options downloadOptions(String url, {required String? owner}) {
     final host = Uri.tryParse(StorageService.getString('server_host') ?? '');
     final target = Uri.tryParse(url);
     final sameSite = host != null && target != null &&
         host.host.isNotEmpty && target.host == host.host &&
         host.scheme == target.scheme && host.port == target.port;
-    return Options(headers: sameSite ? StorageService.serverCookieHeaders : {});
+    final token = target?.queryParameters['token'];
+    final signed = token != null && token.isNotEmpty;
+    // 旧任务没有站点和账号摘要，只有链接中的登录标识匹配时才能附加 Cookie。
+    final sameOwner = owner == null ? signed : owner == currentRequestOwner();
+    final sameToken = !signed || token == StorageService.getString('auth_token');
+    return Options(
+      headers: sameSite && sameOwner && sameToken
+          ? StorageService.serverCookieHeaders
+          : {},
+    );
   }
 
   // 下载封面图片到本地
   Future<String?> _downloadCoverImage(
     int workId,
     String coverUrl, {
+    required String owner,
     String? workDirPath,
   }) async {
     try {
+      final options = downloadOptions(coverUrl, owner: owner);
       final workDir = workDirPath ?? await _getWorkDownloadDirectory(workId);
       final coverFile = File(
         DownloadFilePathService.localPathForRelativePath(
@@ -210,7 +228,7 @@ class DownloadService {
 
       // 下载图片
       await _dio.download(
-        coverUrl, coverFile.path, options: downloadOptions(coverUrl),
+        coverUrl, coverFile.path, options: options,
       );
       return coverFile.path;
     } catch (e) {
@@ -224,6 +242,7 @@ class DownloadService {
     int workId,
     Map<String, dynamic> metadata,
     String? coverUrl,
+    String owner,
   ) async {
     try {
       final workDir = Directory(await _getWorkDownloadDirectory(workId));
@@ -250,6 +269,7 @@ class DownloadService {
             workDir: workDir,
             coverUrl: coverUrl,
             metadata: metadataToSave,
+            owner: owner,
           ),
         );
       }
@@ -259,6 +279,7 @@ class DownloadService {
   }
 
   Future<void> _saveCoverForMetadata({
+    required String owner,
     required int workId,
     required Directory workDir,
     required String coverUrl,
@@ -267,6 +288,7 @@ class DownloadService {
     final localCoverPath = await _downloadCoverImage(
       workId,
       coverUrl,
+      owner: owner,
       workDirPath: workDir.path,
     );
     if (localCoverPath == null) return;
@@ -444,6 +466,7 @@ class DownloadService {
     required String workTitle,
     required String fileName,
     required String downloadUrl,
+    required String requestOwner,
     required String? hash,
     int? totalBytes,
     Map<String, dynamic>? workMetadata,
@@ -468,6 +491,7 @@ class DownloadService {
       workTitle: workTitle,
       fileName: safeFileName,
       downloadUrl: downloadUrl,
+      requestOwner: requestOwner,
       hash: hash,
       totalBytes: totalBytes,
       workMetadata: workMetadata,
@@ -496,6 +520,7 @@ class DownloadService {
     required String workTitle,
     required String fileName,
     required String downloadUrl,
+    required String requestOwner,
     required String? hash,
     int? totalBytes,
     Map<String, dynamic>? workMetadata,
@@ -515,7 +540,7 @@ class DownloadService {
           final updatedTask = existingTask.copyWith(workMetadata: workMetadata);
           _updateTask(updatedTask, immediate: true);
           // 保存元数据到硬盘
-          await _saveWorkMetadata(workId, workMetadata, coverUrl);
+          await _saveWorkMetadata(workId, workMetadata, coverUrl, requestOwner);
           return updatedTask;
         }
         return existingTask;
@@ -553,6 +578,7 @@ class DownloadService {
           workTitle: workTitle,
           fileName: fileName, // 使用包含路径的完整文件名
           downloadUrl: downloadUrl,
+          requestOwner: requestOwner,
           hash: hash,
           totalBytes: totalBytes ?? await targetFile.length(),
           downloadedBytes: totalBytes ?? await targetFile.length(),
@@ -568,7 +594,7 @@ class DownloadService {
 
         // 保存作品元数据到硬盘
         if (workMetadata != null) {
-          await _saveWorkMetadata(workId, workMetadata, coverUrl);
+          await _saveWorkMetadata(workId, workMetadata, coverUrl, requestOwner);
         }
 
         return task;
@@ -585,6 +611,7 @@ class DownloadService {
       workTitle: workTitle,
       fileName: fileName,
       downloadUrl: downloadUrl,
+      requestOwner: requestOwner,
       hash: hash,
       totalBytes: totalBytes,
       createdAt: DateTime.now(),
@@ -599,7 +626,7 @@ class DownloadService {
 
     // 保存作品元数据到硬盘
     if (workMetadata != null) {
-      await _saveWorkMetadata(workId, workMetadata, coverUrl);
+      await _saveWorkMetadata(workId, workMetadata, coverUrl, requestOwner);
     }
 
     // 自动开始下载（通过队列调度）
@@ -699,6 +726,7 @@ class DownloadService {
       return;
     }
     task = currentTask;
+    final options = downloadOptions(task.downloadUrl, owner: task.requestOwner);
 
     _log.info(
       '开始下载: ${task.fileName} (workId: ${task.workId})',
@@ -788,7 +816,7 @@ class DownloadService {
       await _dio.download(
         task.downloadUrl,
         tempFilePath,
-        options: downloadOptions(task.downloadUrl),
+        options: options,
         cancelToken: cancelToken,
         onReceiveProgress: (received, total) {
           if (total != -1) {
@@ -1241,6 +1269,7 @@ class DownloadService {
           await _downloadCoverImage(
             workId,
             coverUrl,
+            owner: currentRequestOwner(),
             workDirPath: workDir.path,
           );
           _log.info('已下载作品封面: RJ$workId', tag: 'Download');

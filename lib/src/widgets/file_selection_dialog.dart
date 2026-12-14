@@ -266,6 +266,7 @@ class _FileSelectionDialogState extends ConsumerState<FileSelectionDialog> {
 
     // 获取封面URL
     final authState = ref.read(authProvider);
+    final owner = DownloadService.currentRequestOwner();
     final host = authState.host ?? '';
     final token = authState.token ?? '';
     final coverUrl = widget.work.getCoverImageUrl(host, token: token);
@@ -347,6 +348,7 @@ class _FileSelectionDialogState extends ConsumerState<FileSelectionDialog> {
           workTitle: widget.work.title,
           fileName: localFileName ?? fullFileName, // 使用包含路径的本地文件名
           downloadUrl: downloadUrl,
+          requestOwner: owner,
           hash: file.hash,
           totalBytes: file.size,
           workMetadata: workMetadata,

@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:kikoeru_flutter/src/models/download_task.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,17 +24,72 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
-  test('download options use only this request and the current site', () async {
-    const url = 'https://site.example/audio';
-    await StorageService.setString('server_host', 'https://site.example');
-    await StorageService.setString('server_cookie', 'first');
-    final first = DownloadService.downloadOptions(url);
-    await StorageService.setString('server_host', 'https://other.example');
-    expect(DownloadService.downloadOptions(url).headers, isEmpty);
-    await StorageService.remove('server_cookie');
-    expect(DownloadService.downloadOptions('https://other.example/cover').headers, isEmpty);
-    expect(first.headers?['Cookie'], 'first');
-  });
+  test(
+    'concurrent downloads keep the headers of their own account and site',
+    () async {
+      const site = 'https://site.example/audio';
+      final dio = Dio();
+      addTearDown(dio.close);
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            handler.resolve(
+              Response<String>(
+                requestOptions: request,
+                data: request.headers['Cookie'] as String?,
+              ),
+            );
+          },
+        ),
+      );
+      Future<String?> cookie(String url, String? owner) async {
+        final options = DownloadService.downloadOptions(url, owner: owner);
+        return (await dio.get<String>(url, options: options)).data;
+      }
+
+      await StorageService.setString('server_host', 'https://site.example');
+      await StorageService.setString('current_user', '{"name":"one"}');
+      await StorageService.setString('auth_token', 'a');
+      await StorageService.setString('server_cookie', 'first');
+      final task = DownloadTask(
+        id: '1',
+        workId: 1,
+        workTitle: 'work',
+        fileName: 'file',
+        downloadUrl: site,
+        createdAt: DateTime.now(),
+        requestOwner: DownloadService.currentRequestOwner(),
+      );
+      final old = DownloadTask.fromJson(task.toJson()).copyWith().requestOwner;
+      final first = cookie(site, old);
+      await StorageService.setString('current_user', '{"name":"two"}');
+      await StorageService.setString('auth_token', 'b');
+      await StorageService.setString('server_cookie', 'second');
+      final owner = DownloadService.currentRequestOwner();
+      expect(
+        await Future.wait([
+          first,
+          cookie(site, owner),
+          cookie(site, old),
+          cookie('$site?token=a', owner),
+          cookie('$site?token=b', null),
+          cookie(site, null),
+          cookie('https://other.example/cover', owner),
+        ]),
+        ['first', 'second', null, null, 'second', null, null],
+      );
+      await StorageService.setString('server_host', 'https://other.example');
+      expect(await cookie(site, owner), isNull);
+      await StorageService.remove('server_cookie');
+      expect(
+        await cookie(
+          'https://other.example/cover',
+          DownloadService.currentRequestOwner(),
+        ),
+        isNull,
+      );
+    },
+  );
 
   test('single file deletion keeps downloads and imported sidecars', () async {
     final path = '$root/123456';
@@ -61,7 +118,9 @@ void main() {
       await expectLater(service.deleteTask(id), throwsStateError);
       expect(await file.exists(), isTrue);
       expect(service.tasks.single.id, id);
-      final replacement = await File('${other.path}/a.wav').writeAsString('keep');
+      final replacement = await File(
+        '${other.path}/a.wav',
+      ).writeAsString('keep');
       final original = await Directory(path).rename('${tmp.path}/moved');
       await expectLater(service.deleteTask(id), throwsStateError);
       expect(await replacement.readAsString(), 'keep');

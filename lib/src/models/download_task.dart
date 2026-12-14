@@ -14,6 +14,7 @@ class DownloadTask extends Equatable {
   final String workTitle;
   final String fileName;
   final String downloadUrl;
+  final String? requestOwner; // 站点和账号摘要，旧任务可能没有
   final String? hash;
   final int? totalBytes;
   final int downloadedBytes;
@@ -29,6 +30,7 @@ class DownloadTask extends Equatable {
     required this.workTitle,
     required this.fileName,
     required this.downloadUrl,
+    this.requestOwner,
     this.hash,
     this.totalBytes,
     this.downloadedBytes = 0,
@@ -77,6 +79,7 @@ class DownloadTask extends Equatable {
       workTitle: workTitle ?? this.workTitle,
       fileName: fileName ?? this.fileName,
       downloadUrl: downloadUrl ?? this.downloadUrl,
+      requestOwner: requestOwner,
       hash: hash ?? this.hash,
       totalBytes: totalBytes ?? this.totalBytes,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
@@ -95,6 +98,7 @@ class DownloadTask extends Equatable {
       'workTitle': workTitle,
       'fileName': fileName,
       'downloadUrl': downloadUrl,
+      if (requestOwner != null) 'requestOwner': requestOwner,
       'hash': hash,
       'totalBytes': totalBytes,
       'downloadedBytes': downloadedBytes,
@@ -116,6 +120,7 @@ class DownloadTask extends Equatable {
       workTitle: json['workTitle'] as String,
       fileName: fileName,
       downloadUrl: json['downloadUrl'] as String,
+      requestOwner: json['requestOwner'] as String?,
       hash: hash,
       totalBytes: json['totalBytes'] as int?,
       downloadedBytes: json['downloadedBytes'] as int? ?? 0,
@@ -140,6 +145,7 @@ class DownloadTask extends Equatable {
         workTitle,
         fileName,
         downloadUrl,
+        requestOwner,
         hash,
         totalBytes,
         downloadedBytes,
