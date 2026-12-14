@@ -101,6 +101,20 @@ class _Service extends AudioPlayerService {
 }
 
 void main() {
+  testWidgets('failed automatic advance pauses at the original track', (
+    tester,
+  ) async {
+    final player = _Player()..loading = Completer();
+    final service = _Service(player, queue: [_first, _second]);
+    player.complete();
+    await tester.pump();
+    player.loading!.completeError(StateError('cannot open next track'));
+    await tester.pump();
+    expect(player.playing, isFalse);
+    expect(service.currentIndex, 0);
+    await service.dispose();
+  });
+
   for (final mode in PlaybackRepeatMode.values) {
     testWidgets('normal playback still advances or repeats in $mode', (
       tester,

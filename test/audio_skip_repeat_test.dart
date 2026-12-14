@@ -14,6 +14,8 @@ const _tracks = [
 
 class _Player extends Fake implements AudioPlayer {
   final states = StreamController<PlayerState>.broadcast();
+  Completer<Duration?>? slow;
+  final started = Completer<void>();
   final loadedUrls = <String>[];
 
   @override
@@ -48,6 +50,10 @@ class _Player extends Fake implements AudioPlayer {
     dynamic tag,
   }) async {
     loadedUrls.add(url);
+    if (slow != null && url == _tracks[1].url) {
+      started.complete();
+      return slow!.future;
+    }
     return const Duration(minutes: 1);
   }
 
@@ -69,13 +75,45 @@ class _Service extends AudioPlayerService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<(_Player, _Service)> atIndex(int index, PlaybackRepeatMode mode) async {
+  Future<(_Player, _Service)> atIndex(
+    int index,
+    PlaybackRepeatMode mode,
+  ) async {
     final player = _Player();
     final service = _Service(player, queue: _tracks);
     await service.setRepeatMode(mode);
     await service.skipToIndex(index);
     player.loadedUrls.clear();
     return (player, service);
+  }
+
+  for (final fail in [true, false]) {
+    test(
+      'late load (failure=$fail) does not replace the newer track',
+      () async {
+        final player = _Player()..slow = Completer();
+        final service = _Service(player, queue: _tracks);
+        addTearDown(service.dispose);
+        final seen = <AudioTrack?>[];
+        final subscription = service.currentTrackStream.listen(seen.add);
+        addTearDown(subscription.cancel);
+        final slow = service.skipToNext();
+        await player.started.future;
+        await service.skipToNext();
+        if (fail) {
+          final failure = expectLater(slow, throwsStateError);
+          player.slow!.completeError(StateError('late failure'));
+          await failure;
+        } else {
+          player.slow!.complete(const Duration(minutes: 1));
+          await slow;
+        }
+        await Future<void>.delayed(Duration.zero);
+        expect(service.currentIndex, 2);
+        expect(player.playing, isTrue);
+        expect(seen, [_tracks[2]]);
+      },
+    );
   }
 
   for (final mode in [PlaybackRepeatMode.all, PlaybackRepeatMode.one]) {
@@ -114,14 +152,16 @@ void main() {
     await single.dispose();
   });
 
-  test('without repeat, next on the last track still reports no next track',
-      () async {
-    final (player, service) = await atIndex(2, PlaybackRepeatMode.off);
-    await expectLater(service.skipToNext(), throwsException);
-    expect(service.currentIndex, 2);
-    expect(player.loadedUrls, isEmpty);
-    await service.dispose();
-  });
+  test(
+    'without repeat, next on the last track still reports no next track',
+    () async {
+      final (player, service) = await atIndex(2, PlaybackRepeatMode.off);
+      await expectLater(service.skipToNext(), throwsException);
+      expect(service.currentIndex, 2);
+      expect(player.loadedUrls, isEmpty);
+      await service.dispose();
+    },
+  );
 
   test('next in the middle of the queue is unchanged', () async {
     final (_, service) = await atIndex(0, PlaybackRepeatMode.all);
