@@ -313,13 +313,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
               : null,
           'auth_token': token,
         };
-        final previous = {
-          for (final key in fields.keys) key: StorageService.getString(key),
-        };
-        try {
-          for (final field in fields.entries) {
-            await StorageService.saveStringChecked(field.key, field.value);
-          }
+        await StorageService.saveSession(fields, () async {
+          if (!mounted || generation != _generation) throw StateError('登录已取消');
           // 选择已保存账号时由同一个事务切换活动记录，页面不再二次写入。
           if (accountId != null) {
             await AccountDatabase.instance.setActiveAccount(accountId);
@@ -355,14 +350,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
               );
             }
           }
-        } catch (_) {
-          for (final field in previous.entries) {
-            if (StorageService.getString(field.key) != field.value) {
-              await StorageService.saveStringChecked(field.key, field.value);
-            }
-          }
-          rethrow;
-        }
+        });
         _apiService.init(token, normalizedHost);
         if (!mounted) return false;
         state = AuthState(

@@ -84,7 +84,45 @@ class StorageService {
     }
   }
 
+  static Map<String, String?>? _previousSession;
+
+  /// 登录发布期间播放和下载仍读取完整的旧会话。令牌最后落盘，
+  /// 进程在改写地址时中断也不会使用旧令牌访问新服务器。
+  static Future<void> saveSession(
+    Map<String, String?> fields,
+    Future<void> Function() activate,
+  ) async {
+    if (_previousSession != null) throw StateError('正在切换会话');
+    final previous = {for (final key in fields.keys) key: _prefs.getString(key)};
+    _previousSession = previous;
+    Future<void> write(Map<String, String?> values) async {
+      if (_prefs.getString('auth_token') != null) {
+        await saveStringChecked('auth_token', null);
+      }
+      for (final entry in values.entries) {
+        if (entry.key != 'auth_token' && _prefs.getString(entry.key) != entry.value) {
+          await saveStringChecked(entry.key, entry.value);
+        }
+      }
+      if (values['auth_token'] != null) {
+        await saveStringChecked('auth_token', values['auth_token']);
+      }
+    }
+
+    try {
+      await write(fields);
+      await activate();
+    } catch (_) {
+      await write(previous);
+      rethrow;
+    } finally {
+      _previousSession = null;
+    }
+  }
+
   static String? getString(String key) {
+    final previous = _previousSession;
+    if (previous != null && previous.containsKey(key)) return previous[key];
     return _prefs.getString(key);
   }
 
@@ -123,7 +161,7 @@ class StorageService {
   }
 
   static Map<String, dynamic>? getMap(String key) {
-    final jsonString = _prefs.getString(key);
+    final jsonString = getString(key);
     if (jsonString != null) {
       try {
         return jsonDecode(jsonString) as Map<String, dynamic>;

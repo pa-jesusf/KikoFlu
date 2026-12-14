@@ -302,6 +302,25 @@ void main() {
     skip: _skipOutsideTempDirs,
   );
 
+  test('readers see one complete session during activation', () async {
+    final api = _FakeApiService();
+    await startWithSessionA(api, cookie: 'original');
+    await StorageService.saveSession({
+      'server_host': _hostB,
+      'auth_token': 'other',
+      'current_user': '{"name":"other"}',
+      'server_cookie': 'new',
+    }, () async {
+      expect(StorageService.getString('server_host'), _hostA);
+      expect(StorageService.getString('auth_token'), _tokenA);
+      expect(StorageService.getMap('current_user')?['name'], 'alice');
+      expect(StorageService.serverCookieHeaders['Cookie'], 'original');
+    });
+    expect(StorageService.getString('server_host'), _hostB);
+    expect(StorageService.getString('auth_token'), 'other');
+    expect(StorageService.serverCookieHeaders['Cookie'], 'new');
+  });
+
   test('a late failure cannot undo a later success', () async {
     final api = _FakeApiService()..pending = Completer();
     final (container, notifier) = await startWithSessionA(
