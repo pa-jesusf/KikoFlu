@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:archive/archive.dart';
+import '../services/offline_work_export.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -115,6 +115,7 @@ class _OfflineWorkDetailScreenState
 
   // 导出作品为ZIP
   Future<void> _exportWork() async {
+    var packing = true;
     final l10n = S.of(context);
 
     try {
@@ -157,113 +158,42 @@ class _OfflineWorkDetailScreenState
         return;
       }
 
-      // 创建ZIP压缩包
-      final archive = Archive();
-
-      // 递归添加文件到压缩包
-      await _addDirectoryToArchive(archive, workDir, workDir.path);
-
-      // 编码为ZIP字节
-      final zipBytes = ZipEncoder().encode(archive);
-      if (zipBytes == null) {
-        if (mounted) {
-          Navigator.of(context).pop();
-
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              SnackBarUtil.showError(context, l10n.packingFailed);
-            }
-          });
-        }
-        return;
-      }
-
-      if (!mounted) return;
-      Navigator.of(context).pop(); // 关闭进度对话框
-
-      // 生成文件名
       final fileName = '${formatRJCode(widget.work.id)}.zip';
-
-      if (Platform.isIOS) {
-        // iOS: 通过分享面板导出
-        final tempDir = await getTemporaryDirectory();
-        final tempFile = File(path.join(tempDir.path, fileName));
-        await tempFile.writeAsBytes(zipBytes);
-        if (!mounted) return;
-        try {
-          final box = context.findRenderObject() as RenderBox?;
-          await Share.shareXFiles(
-            [XFile(tempFile.path)],
-            sharePositionOrigin: box != null
-                ? box.localToGlobal(Offset.zero) & box.size
-                : Rect.fromLTWH(0, 0, MediaQuery.sizeOf(context).width, 80),
-          );
-        } finally {
-          if (await tempFile.exists()) {
-            await tempFile.delete();
+      await exportOfflineWork(
+        work: workDir,
+        temporaryRoot: await getTemporaryDirectory(),
+        fileName: fileName,
+        deliver: (archive) async {
+          if (!mounted) return;
+          Navigator.of(context).pop();
+          packing = false;
+          if (Platform.isIOS) {
+            final box = context.findRenderObject() as RenderBox?;
+            await Share.shareXFiles(
+              [XFile(archive.path)],
+              sharePositionOrigin: box != null
+                  ? box.localToGlobal(Offset.zero) & box.size
+                  : Rect.fromLTWH(0, 0, MediaQuery.sizeOf(context).width, 80),
+            );
+            return;
           }
-        }
-      } else {
-        // 其他平台: 选择目录后写入
-        final directoryPath = await FilePicker.platform.getDirectoryPath();
-        if (directoryPath == null) return;
 
-        if (!mounted) return;
-
-        final savePath = path.join(directoryPath, fileName);
-        final file = File(savePath);
-        await file.writeAsBytes(zipBytes);
-
-        if (!mounted) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final directory = await FilePicker.platform.getDirectoryPath();
+          if (!mounted || directory == null) return;
+          final savePath = path.join(directory, fileName);
+          await archive.copy(savePath);
           if (mounted) {
             SnackBarUtil.showSuccess(
-              context,
-              l10n.exportSuccess(savePath),
+              context, l10n.exportSuccess(savePath),
               duration: const Duration(seconds: 3),
             );
           }
-        });
-      }
+        },
+      );
     } catch (e) {
-      // 在 catch 块中也需要安全处理
       if (!mounted) return;
-
-      // 尝试关闭可能存在的进度对话框
-      try {
-        Navigator.of(context).pop();
-      } catch (_) {
-        // 如果对话框已经关闭，忽略错误
-      }
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          SnackBarUtil.showError(context, l10n.exportFailed(e.toString()));
-        }
-      });
-    }
-  }
-
-  // 递归添加目录内容到压缩包
-  Future<void> _addDirectoryToArchive(
-    Archive archive,
-    Directory dir,
-    String basePath,
-  ) async {
-    await for (final entity in dir.list(recursive: false)) {
-      final relativePath = path.relative(entity.path, from: basePath);
-
-      if (entity is File) {
-        final bytes = await entity.readAsBytes();
-        final file = ArchiveFile(
-          relativePath,
-          bytes.length,
-          bytes,
-        );
-        archive.addFile(file);
-      } else if (entity is Directory) {
-        await _addDirectoryToArchive(archive, entity, basePath);
-      }
+      if (packing) Navigator.of(context).pop();
+      SnackBarUtil.showError(context, l10n.exportFailed(e.toString()));
     }
   }
 
