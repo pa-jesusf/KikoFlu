@@ -35,8 +35,9 @@ void main() {
   tearDown(() async {
     await Hive.close();
     if (await root.exists()) {
-      if (!Platform.isWindows)
+      if (!Platform.isWindows) {
         await Process.run('chmod', ['-R', 'u+rwx', root.path]);
+      }
       await root.delete(recursive: true);
     }
   });
@@ -100,6 +101,16 @@ void main() {
       );
     },
   );
+
+  test('a linked work prevents switching the root', () async {
+    final data = await writeFile('external/track.wav', 'original');
+    final old = await Directory(p.join(root.path, 'old')).create();
+    await Link(p.join(old.path, 'RJ01234567')).create(data.parent.path);
+    final result = await DownloadPathService.setCustomPath(p.join(root.path, 'new'));
+    expect(result.success, isFalse);
+    expect(DownloadPathService.getCustomPath(), old.path);
+    expect(await data.readAsString(), 'original');
+  }, skip: Platform.isWindows);
 
   test(
     'an alias of the current directory leaves the work unchanged',

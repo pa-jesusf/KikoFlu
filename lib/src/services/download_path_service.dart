@@ -204,9 +204,11 @@ class DownloadPathService {
 
       await for (final entry in oldDir.list(followLinks: false)) {
         final name = p.basename(entry.path);
-        if (entry is Directory &&
-            name != 'subtitle_library' &&
-            LocalWorkMetadataService.parseWorkIdFromName(name) != null) {
+        if (LocalWorkMetadataService.parseWorkIdFromName(name) == null) continue;
+        if (entry is Link) {
+          throw FileSystemException('作品目录是链接，无法确认归属', entry.path);
+        }
+        if (entry is Directory) {
           await copyDirectory(entry, Directory(p.join(destination, name)));
         }
       }
