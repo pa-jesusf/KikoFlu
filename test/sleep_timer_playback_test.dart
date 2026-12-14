@@ -25,6 +25,7 @@ class _Player extends Fake implements AudioPlayer {
   int plays = 0;
   int seeks = 0;
   int loads = 0;
+  bool finishFirstLoad = false;
   Completer<Duration?>? loading;
   Completer<void>? seeking;
 
@@ -81,6 +82,10 @@ class _Player extends Fake implements AudioPlayer {
     loads++;
     await loading?.future;
     processingState = ProcessingState.ready;
+    if (finishFirstLoad && loads == 1) {
+      complete();
+      await Future<void>.value();
+    }
     return const Duration(minutes: 10);
   }
 
@@ -103,6 +108,27 @@ class _Service extends AudioPlayerService {
 }
 
 void main() {
+  testWidgets(
+    'short track ending during automatic load advances exactly once',
+    (tester) async {
+      const third = AudioTrack(
+        id: '3',
+        title: 'Third',
+        url: 'https://example.test/3',
+      );
+      final player = _Player()..finishFirstLoad = true;
+      final service = _Service(player, queue: [_first, _second, third]);
+      player.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(service.currentTrack, third);
+      expect(player.loads, 2);
+      expect(player.playing, isTrue);
+      await service.dispose();
+    },
+  );
+
   testWidgets('failed automatic advance pauses at the original track', (
     tester,
   ) async {

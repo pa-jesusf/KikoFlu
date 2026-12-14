@@ -858,15 +858,16 @@ class AudioPlayerService {
     }
     await persistPlaybackPosition();
 
-    // macOS specific: Check if track completed immediately (workaround for immediate completion bug)
-    if (Platform.isMacOS &&
-        _player.processingState == ProcessingState.completed) {
+    // 短曲可能在加载封面期间播完，切换中忽略的完成事件不会由 play 再次发出。
+    // 等本轮切歌返回，再核对当前音源、暂停及实际播放状态，避免重复前进。
+    if (_player.processingState == ProcessingState.completed) {
       Future.delayed(const Duration(milliseconds: 100), () {
         if (request == _loadGeneration &&
             pause == _pauseGeneration &&
+            _player.playing &&
             _player.processingState == ProcessingState.completed &&
-            !_completionHandled) {
-          _completionHandled = true;
+            (!Platform.isMacOS || !_completionHandled)) {
+          if (Platform.isMacOS) _completionHandled = true;
           unawaited(_handleTrackCompletion());
         }
       });
