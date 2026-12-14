@@ -328,6 +328,10 @@ class _SubtitleLibraryScreenState extends ConsumerState<SubtitleLibraryScreen> {
                 value: SubtitleZipLegacyEncoding.gbk,
                 title: Text(l10n.subtitleZipEncodingGbk),
               ),
+              RadioOption(
+                value: SubtitleZipLegacyEncoding.shiftJis,
+                title: const Text('Shift-JIS'),
+              ),
             ],
             onChanged: (value) {
               Navigator.of(dialogContext).pop(value);

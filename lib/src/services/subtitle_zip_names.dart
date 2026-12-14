@@ -14,11 +14,11 @@ class SubtitleZipInput extends InputFileStream {
       super.readString(size: size, utf8: false);
 }
 
-enum SubtitleZipLegacyEncoding { cp437, gbk, utf8 }
+enum SubtitleZipLegacyEncoding { cp437, gbk, shiftJis, utf8 }
 
 class SubtitleZipNames {
   /// APPNOTE bit 11 and Info-ZIP Unicode Path (0x7075) take precedence.
-  /// GBK is only an explicit user choice for an unmarked legacy archive.
+  /// GBK or Shift-JIS is only an explicit user choice for an unmarked legacy archive.
   static String decode(
     List<int> raw,
     int flags,
@@ -48,15 +48,17 @@ class SubtitleZipNames {
       if (name == null) {
         // Unmarked GBK bytes can also be valid UTF-8: 漏 = C2 A9, © in
         // UTF-8. Respect the explicit choice before guessing UTF-8.
-        if (legacy == SubtitleZipLegacyEncoding.gbk) {
-          name = gbk_bytes.decode(raw);
-          final encoded = gbk_bytes.encode(name);
+        if (legacy == SubtitleZipLegacyEncoding.gbk ||
+            legacy == SubtitleZipLegacyEncoding.shiftJis) {
+          final japanese = legacy == SubtitleZipLegacyEncoding.shiftJis;
+          name = japanese ? shiftJis.decode(raw) : gbk_bytes.decode(raw);
+          final encoded = japanese ? shiftJis.encode(name) : gbk_bytes.encode(name);
           if (encoded.length != raw.length ||
               List.generate(
                 raw.length,
                 (i) => raw[i] != encoded[i],
               ).any((v) => v)) {
-            throw const FormatException('文件名不能按 GBK 无损解码');
+            throw const FormatException('文件名不能按所选编码无损解码');
           }
         } else if (legacy == SubtitleZipLegacyEncoding.utf8) {
           name = utf8.decode(raw);

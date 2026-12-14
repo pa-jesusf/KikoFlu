@@ -1,3 +1,4 @@
+import 'package:charset/charset.dart' show shiftJis;
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
@@ -92,6 +93,14 @@ void main() {
       expect(SubtitleZipNames.needsLegacyChoice(InputStream(outer)), isTrue);
     },
   );
+  test('Shift-JIS filenames respect UTF-8 flags and multibyte backslashes', () {
+    const name = '表/テスト.lrc';
+    expect(SubtitleZipNames.decode(shiftJis.encode(name), 0, [],
+        legacy: SubtitleZipLegacyEncoding.shiftJis), name);
+    expect(SubtitleZipNames.decode(utf8.encode(name), 0x800, [],
+        legacy: SubtitleZipLegacyEncoding.shiftJis), name);
+  });
+
   test('ZIP UTF8, CP437, explicit GBK and Unicode extra are decoded once', () {
     expect(
       SubtitleZipNames.decode(utf8.encode('é/が.lrc'), 0x800, []),
