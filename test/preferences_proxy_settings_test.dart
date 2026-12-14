@@ -68,9 +68,13 @@ void main() {
 
     await tester.pumpWidget(_testApp());
     await tester.pumpAndSettle();
-    final preloadTile = find.text('Preload Next Track').first;
-    await tester.ensureVisible(preloadTile);
-    await tester.pump();
+    final preloadTile = find.text('Preload Next Track');
+    await tester.scrollUntilVisible(
+      preloadTile,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Preload Next Track').first);
     await tester.pumpAndSettle();
 
@@ -87,6 +91,27 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('preload_next_mode'), 'custom');
     expect(prefs.getInt('preload_next_custom_seconds'), 60);
+  });
+
+  testWidgets('playback translation requires opt-in and persists', (tester) async {
+    await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
+    final tile = find.widgetWithText(
+      SwitchListTile,
+      'Translate lyrics on playback',
+    );
+    await tester.scrollUntilVisible(
+      tile,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    expect(prefs.getBool('auto_translate_lyrics'), isTrue);
   });
 
   testWidgets('translated lyrics auto-save switch toggles and persists', (
