@@ -105,7 +105,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
         User? user;
         if (userJson != null) {
-          user = User.fromJson(userJson);
+          user = User.fromJson(userJson).copyWith(
+            host: host,
+            token: token,
+            serverCookie: StorageService.getString('server_cookie'),
+          );
           _log.captureOutput('[Auth] Loaded user from storage: ${user.name}');
         }
 
@@ -307,7 +311,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (!mounted || generation != _generation) return false;
         final fields = <String, String?>{
           'server_host': normalizedHost,
-          'current_user': jsonEncode(authenticatedUser.toJson()),
+          'current_user': jsonEncode(authenticatedUser.toProfileJson()),
           'server_cookie': serverCookie?.isNotEmpty == true
               ? serverCookie
               : null,
@@ -414,7 +418,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       await _publish(() async {
         if (!mounted || generation != _generation) return;
-        await StorageService.setMap('current_user', user.toJson());
+        await StorageService.setMap('current_user', user.toProfileJson());
         if (mounted && generation == _generation) {
           state = state.copyWith(currentUser: user);
         }
@@ -449,7 +453,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       // 更新host时同步serverCookie配置
-      final cookie = state.currentUser?.serverCookie;
+      final cookie = StorageService.getString('server_cookie') ??
+          state.currentUser?.serverCookie;
       if (cookie != null && cookie.isNotEmpty) {
         await StorageService.setString('server_cookie', cookie);
       } else {
@@ -505,7 +510,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _apiService.init(token, host);
       await StorageService.setString('auth_token', token);
       await StorageService.setString('server_host', host);
-      await StorageService.setMap('current_user', user.toJson());
+      await StorageService.setMap('current_user', user.toProfileJson());
 
       state = state.copyWith(
         currentUser: user,

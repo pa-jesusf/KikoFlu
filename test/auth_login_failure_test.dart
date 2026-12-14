@@ -241,6 +241,11 @@ void main() {
       final (container, notifier) = await startWithoutSession(api);
 
       expect(await notifier.login('alice', 'pw', _hostA, 'a-cookie'), isTrue);
+      final profile = StorageService.getMap('current_user')!;
+      expect(profile['name'], 'alice');
+      expect(profile.keys, isNot(contains('password')));
+      expect(profile.keys, isNot(contains('serverCookie')));
+      expect(profile.keys, isNot(contains('token')));
       expect(api.currentHost, _hostA);
       expect(api.currentToken, _tokenA);
       expect(StorageService.getString('server_cookie'), 'a-cookie');

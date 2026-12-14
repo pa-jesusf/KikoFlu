@@ -88,6 +88,12 @@ class User extends Equatable {
     };
   }
 
+  /// 当前用户展示信息单独保存，登录凭据由已有的会话和账号存储管理。
+  Map<String, dynamic> toProfileJson() => toJson()
+    ..remove('password')
+    ..remove('token')
+    ..remove('serverCookie');
+
   User copyWith({
     int? id,
     String? name,
