@@ -78,6 +78,7 @@ class AudioPlayerService {
   bool _handlingTrackCompletion = false;
   int _pauseGeneration = 0;
   int _loadGeneration = 0;
+  int _historyRequest = 0;
   AudioTrack? _readyTrack;
   String? _sessionOwnerKey;
 
@@ -382,6 +383,16 @@ class AudioPlayerService {
         playing ? PlaybackStatus.Playing : PlaybackStatus.Paused,
       );
     }
+  }
+
+  // 历史卡需要先异步获取目录和解析地址，这期间还没有开始加载音源。
+  bool Function() beginHistoryResume() {
+    final history = ++_historyRequest;
+    final load = _loadGeneration;
+    final pause = _pauseGeneration;
+    return () => history == _historyRequest &&
+        load == _loadGeneration &&
+        pause == _pauseGeneration;
   }
 
   // Queue management
@@ -824,6 +835,7 @@ class AudioPlayerService {
 
   // Playback controls
   Future<void> play() async {
+    _historyRequest++;
     final request = _loadGeneration;
     final pause = _pauseGeneration;
     // 位置兜底也会在 ready 状态触发曲终。换曲和主动定位都会重置标记。

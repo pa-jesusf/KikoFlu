@@ -116,6 +116,20 @@ void main() {
     },
   );
 
+  test('pending history lookup expires on a newer request, pause or skip', () async {
+    final service = _Service(_Player(), queue: _tracks);
+    addTearDown(service.dispose);
+    final first = service.beginHistoryResume();
+    final second = service.beginHistoryResume();
+    expect(first(), isFalse);
+    expect(second(), isTrue);
+    await service.pause();
+    expect(second(), isFalse);
+    final third = service.beginHistoryResume();
+    await service.skipToNext();
+    expect(third(), isFalse);
+  });
+
   test('late history load cannot seek or play a newer paused queue', () async {
     final dir = await Directory.systemTemp.createTemp('kiko-history-');
     Hive.init(dir.path);

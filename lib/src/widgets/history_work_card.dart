@@ -271,11 +271,20 @@ class HistoryWorkCard extends ConsumerWidget {
     final host = authState.host ?? '';
     final token = authState.token ?? '';
 
+    final player = AudioPlayerService.instance;
+    final canResume = player.beginHistoryResume();
+    bool stillCurrent() {
+      if (!context.mounted || !canResume()) return false;
+      final current = ref.read(authProvider);
+      return current.host == authState.host && current.token == authState.token;
+    }
+
     // 1. Get all files
     final apiService = ref.read(kikoeruApiServiceProvider);
     List<dynamic> allFiles = [];
     try {
       allFiles = await apiService.getWorkTracks(work.id);
+      if (!stillCurrent()) return;
       ref.read(fileListControllerProvider.notifier).updateFiles(
             allFiles,
             workId: work.id,
@@ -283,9 +292,11 @@ class HistoryWorkCard extends ConsumerWidget {
     } catch (e) {
       _log.captureOutput('Failed to update file list: $e');
 
+      if (!stillCurrent()) return;
       // 尝试从已下载的任务中构建文件列表
       try {
         final tasks = await DownloadService.instance.getWorkTasks(work.id);
+        if (!stillCurrent()) return;
         if (tasks.isNotEmpty) {
           final downloadedFiles = tasks
               .where((t) => t.status == DownloadStatus.completed)
@@ -310,11 +321,12 @@ class HistoryWorkCard extends ConsumerWidget {
       }
     }
 
+    if (!stillCurrent()) return;
     if (allFiles.isEmpty) {
       // Fallback to single track if list fetch fails
       if (record.lastTrack != null) {
         try {
-          final played = await AudioPlayerService.instance.playQueue(
+          final played = await player.playQueue(
             [record.lastTrack!],
             initialPosition: Duration(milliseconds: record.lastPositionMs),
           );
@@ -341,6 +353,7 @@ class HistoryWorkCard extends ConsumerWidget {
         final fileHash = file['hash'];
         final fileName = file['title'] ?? file['name'];
 
+        if (record.lastTrack == null) return false;
         if (record.lastTrack!.hash != null &&
             fileHash == record.lastTrack!.hash) {
           return true;
@@ -452,6 +465,7 @@ class HistoryWorkCard extends ConsumerWidget {
       artworkUrl: coverUrl,
     );
 
+    if (!stillCurrent()) return;
     var tracks = queue.tracks;
     var index = queue.startIndex;
 
@@ -463,7 +477,7 @@ class HistoryWorkCard extends ConsumerWidget {
     // 5. Play
     if (tracks.isNotEmpty) {
       try {
-        final played = await AudioPlayerService.instance.playQueue(
+        final played = await player.playQueue(
           tracks,
           startIndex: index,
           initialPosition: Duration(milliseconds: record.lastPositionMs),
