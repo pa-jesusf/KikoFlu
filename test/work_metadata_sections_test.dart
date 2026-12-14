@@ -2,8 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kikoeru_flutter/l10n/app_localizations.dart';
+import 'package:kikoeru_flutter/src/models/search_type.dart';
 import 'package:kikoeru_flutter/src/models/work.dart';
+import 'package:kikoeru_flutter/src/screens/search_screen.dart' show SearchCondition;
 import 'package:kikoeru_flutter/src/widgets/circle_chip.dart';
+import 'package:kikoeru_flutter/src/widgets/metadata_search_chip.dart';
 import 'package:kikoeru_flutter/src/widgets/tag_chip.dart';
 import 'package:kikoeru_flutter/src/widgets/va_chip.dart';
 import 'package:kikoeru_flutter/src/widgets/work_detail/work_metadata_sections.dart';
@@ -53,6 +56,37 @@ void main() {
     await tester.longPress(find.text('VA'));
 
     expect(copied.map((value) => value.split(':').last), ['Circle', 'VA']);
+  });
+
+  testWidgets('detail circle chip uses a circle name search filter', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _testApp(
+        const WorkCreatorChipsSection(
+          work: Work(id: 2, title: 'Work', name: 'あくあぽけっと', circleId: 56695),
+        ),
+      ),
+    );
+
+    final chip = tester.widget<MetadataSearchChip>(
+      find.descendant(
+        of: find.byType(CircleChip),
+        matching: find.byType(MetadataSearchChip),
+      ),
+    );
+    expect(chip.searchKeyword, r'$circle:あくあぽけっと$');
+    String condition(bool exclude) => SearchCondition(
+          id: 'circle',
+          type: SearchType.circle,
+          value: 'あくあぽけっと',
+          isExclude: exclude,
+        ).toSearchString();
+    expect(chip.searchKeyword, condition(false));
+    expect(condition(true), r'$-circle:あくあぽけっと$');
+    expect(chip.searchParams['conditions'], [
+      {'type': chip.searchTypeLabel, 'value': 'あくあぽけっと'},
+    ]);
   });
 
   testWidgets('WorkCreatorChipsSection hides when no creators exist',

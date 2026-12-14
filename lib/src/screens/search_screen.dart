@@ -45,7 +45,7 @@ class SearchCondition {
       case SearchType.tag:
         return isExclude ? '\$-tag:$value\$' : '\$tag:$value\$';
       case SearchType.circle:
-        return isExclude ? '\$-circle:$value\$' : '\$circle:$value\$';
+        return circleSearchKeyword(value, isExclude: isExclude);
       case SearchType.va:
         return isExclude ? '\$-va:$value\$' : '\$va:$value\$';
     }

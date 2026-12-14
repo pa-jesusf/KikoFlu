@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:kikoeru_flutter/src/models/audio_track.dart';
+import 'package:kikoeru_flutter/src/models/playback_repeat_mode.dart';
 import 'package:kikoeru_flutter/src/services/audio_player_service.dart';
 
 const _tracks = [
@@ -68,7 +69,7 @@ class _Service extends AudioPlayerService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<(_Player, _Service)> atIndex(int index, LoopMode mode) async {
+  Future<(_Player, _Service)> atIndex(int index, PlaybackRepeatMode mode) async {
     final player = _Player();
     final service = _Service(player, queue: _tracks);
     await service.setRepeatMode(mode);
@@ -77,9 +78,10 @@ void main() {
     return (player, service);
   }
 
-  for (final mode in [LoopMode.all, LoopMode.one]) {
+  for (final mode in [PlaybackRepeatMode.all, PlaybackRepeatMode.one]) {
     test('next on the last track wraps to the first in $mode', () async {
       final (player, service) = await atIndex(2, mode);
+      expect(service.hasNext, isTrue);
       await service.skipToNext();
       expect(service.currentIndex, 0);
       expect(player.loadedUrls, ['https://example.test/1']);
@@ -89,6 +91,7 @@ void main() {
 
     test('previous on the first track wraps to the last in $mode', () async {
       final (player, service) = await atIndex(0, mode);
+      expect(service.hasPrevious, isTrue);
       await service.skipToPrevious();
       expect(service.currentIndex, 2);
       expect(player.loadedUrls, ['https://example.test/3']);
@@ -96,9 +99,24 @@ void main() {
     });
   }
 
+  test('shuffle handles empty and one-track queues', () async {
+    final service = _Service(_Player(), queue: []);
+    await service.setRepeatMode(PlaybackRepeatMode.shuffle);
+    expect(service.hasNext, isFalse);
+    expect(service.hasPrevious, isFalse);
+    await service.dispose();
+
+    final single = _Service(_Player(), queue: [_tracks.first]);
+    await single.setRepeatMode(PlaybackRepeatMode.shuffle);
+    await single.skipToNext();
+    await single.skipToPrevious();
+    expect(single.currentTrack, _tracks.first);
+    await single.dispose();
+  });
+
   test('without repeat, next on the last track still reports no next track',
       () async {
-    final (player, service) = await atIndex(2, LoopMode.off);
+    final (player, service) = await atIndex(2, PlaybackRepeatMode.off);
     await expectLater(service.skipToNext(), throwsException);
     expect(service.currentIndex, 2);
     expect(player.loadedUrls, isEmpty);
@@ -106,7 +124,7 @@ void main() {
   });
 
   test('next in the middle of the queue is unchanged', () async {
-    final (_, service) = await atIndex(0, LoopMode.all);
+    final (_, service) = await atIndex(0, PlaybackRepeatMode.all);
     await service.skipToNext();
     expect(service.currentIndex, 1);
     await service.dispose();

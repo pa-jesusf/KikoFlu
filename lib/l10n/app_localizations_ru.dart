@@ -796,6 +796,9 @@ class SRu extends S {
   String get repeatOne => 'Один трек';
 
   @override
+  String get repeatShuffle => 'Перемешивание списка';
+
+  @override
   String get repeatAll => 'Весь список';
 
   @override

@@ -1,8 +1,8 @@
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 
+import '../../models/playback_repeat_mode.dart';
 import '../../providers/audio_provider.dart';
 import '../../providers/floating_lyric_provider.dart';
 import '../../providers/lyric_provider.dart';
@@ -56,6 +56,31 @@ class PlayerControlsWidget extends ConsumerStatefulWidget {
 }
 
 class _PlayerControlsWidgetState extends ConsumerState<PlayerControlsWidget> {
+  Color? _repeatColor(BuildContext context) =>
+      widget.audioState.repeatMode == PlaybackRepeatMode.off
+          ? null
+          : Theme.of(context).colorScheme.primary;
+
+  Icon _repeatIcon(BuildContext context) => Icon(
+    switch (widget.audioState.repeatMode) {
+      PlaybackRepeatMode.off => Icons.repeat,
+      PlaybackRepeatMode.one => Icons.repeat_one,
+      PlaybackRepeatMode.all => Icons.repeat_on,
+      PlaybackRepeatMode.shuffle => Icons.shuffle,
+    },
+    color: _repeatColor(context),
+  );
+
+  String _repeatLabel(BuildContext context) {
+    final l10n = S.of(context);
+    return switch (widget.audioState.repeatMode) {
+      PlaybackRepeatMode.off => l10n.repeatOff,
+      PlaybackRepeatMode.one => l10n.repeatOne,
+      PlaybackRepeatMode.all => l10n.repeatAll,
+      PlaybackRepeatMode.shuffle => l10n.repeatShuffle,
+    };
+  }
+
   void _showSpeedDialog(
       BuildContext context, WidgetRef ref, double currentSpeed) {
     double localSpeed = currentSpeed;
@@ -187,38 +212,16 @@ class _PlayerControlsWidgetState extends ConsumerState<PlayerControlsWidget> {
         );
       case PlayerButtonType.repeat:
         return ListTile(
-          leading: Icon(
-            switch (widget.audioState.repeatMode) {
-              LoopMode.off => Icons.repeat,
-              LoopMode.one => Icons.repeat_one,
-              LoopMode.all => Icons.repeat_on,
-            },
-            color: widget.audioState.repeatMode != LoopMode.off
-                ? Theme.of(context).colorScheme.primary
-                : null,
-          ),
+          leading: _repeatIcon(context),
           title: Text(S.of(context).repeatMode),
           trailing: Text(
-            switch (widget.audioState.repeatMode) {
-              LoopMode.off => S.of(context).repeatOff,
-              LoopMode.one => S.of(context).repeatOne,
-              LoopMode.all => S.of(context).repeatAll,
-            },
+            _repeatLabel(context),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: widget.audioState.repeatMode != LoopMode.off
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
+                  color: _repeatColor(context),
                 ),
           ),
           onTap: () {
-            final nextMode = switch (widget.audioState.repeatMode) {
-              LoopMode.off => LoopMode.one,
-              LoopMode.one => LoopMode.all,
-              LoopMode.all => LoopMode.off,
-            };
-            ref
-                .read(audioPlayerControllerProvider.notifier)
-                .setRepeatMode(nextMode);
+            ref.read(audioPlayerControllerProvider.notifier).cycleRepeatMode();
             Navigator.pop(context);
           },
         );
@@ -468,26 +471,11 @@ class _PlayerControlsWidgetState extends ConsumerState<PlayerControlsWidget> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              onPressed: () {
-                final nextMode = switch (widget.audioState.repeatMode) {
-                  LoopMode.off => LoopMode.one,
-                  LoopMode.one => LoopMode.all,
-                  LoopMode.all => LoopMode.off,
-                };
-                ref
-                    .read(audioPlayerControllerProvider.notifier)
-                    .setRepeatMode(nextMode);
-              },
-              icon: Icon(
-                switch (widget.audioState.repeatMode) {
-                  LoopMode.off => Icons.repeat,
-                  LoopMode.one => Icons.repeat_one,
-                  LoopMode.all => Icons.repeat_on,
-                },
-                color: widget.audioState.repeatMode != LoopMode.off
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
-              ),
+              onPressed: ref
+                  .read(audioPlayerControllerProvider.notifier)
+                  .cycleRepeatMode,
+              tooltip: _repeatLabel(context),
+              icon: _repeatIcon(context),
               iconSize: iconSize,
             ),
             if (!isLandscape) const SizedBox(height: 14),
@@ -740,7 +728,7 @@ class _PlayerControlsWidgetState extends ConsumerState<PlayerControlsWidget> {
                                   widget.audioState.speed != 1.0) ||
                               (hasRepeatInMore &&
                                   widget.audioState.repeatMode !=
-                                      LoopMode.off) ||
+                                      PlaybackRepeatMode.off) ||
                               (hasSleepTimerInMore && timerState.isActive) ||
                               (hasSubtitleAdjustmentInMore &&
                                   lyricState.timelineOffset != Duration.zero) ||
