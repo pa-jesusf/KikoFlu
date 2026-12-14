@@ -13,13 +13,15 @@ class ServerLyricService {
         uri == null ||
         !uri.hasAuthority ||
         !['http', 'https'].contains(uri.scheme) ||
-        ServerUtils.isOfficialServer(uri.host))
+        ServerUtils.isOfficialServer(uri.host)) {
       return null;
+    }
     final parts = track.hash?.split('/');
     if (parts == null ||
         parts.length > 2 ||
-        (parts.length == 2 && int.tryParse(parts.first) != track.workId))
+        (parts.length == 2 && int.tryParse(parts.first) != track.workId)) {
       return null;
+    }
     final index = int.tryParse(parts.last);
     return index != null && index >= 0 ? index : null;
   }
@@ -36,8 +38,9 @@ class ServerLyricService {
         !host.hasAuthority ||
         !['http', 'https'].contains(host.scheme) ||
         host.origin != Uri.parse(track.url).origin ||
-        !isCurrent())
+        !isCurrent()) {
       return null;
+    }
     final workId = track.workId!;
     final query = await api.queryLrc(workId, seq);
     if (!isCurrent()) return null;
@@ -48,8 +51,9 @@ class ServerLyricService {
       var isAI = false;
       for (final item in candidates.whereType<Map>()) {
         final level = double.tryParse(item['matchLevel'].toString());
-        if (level == null || !level.isFinite || level < 0 || level >= score)
+        if (level == null || !level.isFinite || level < 0 || level >= score) {
           continue;
+        }
         final ai = item['isAI'] == true;
         final raw = item['hash'].toString();
         final id = ai ? raw : raw.split('/').last;
