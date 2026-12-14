@@ -47,6 +47,52 @@ void main() {
       );
     },
   );
+  test('preview preserves short LRC timestamps and comma fractions', () async {
+    final translator = SubtitleTranslation(
+      TranslationService.forTesting((text) async {
+        expect(text, '[1] line1\n[2] line2');
+        return text.replaceAll('line', '译文');
+      }),
+    );
+    expect(
+      await translator.preview('[0:1,50]line1\n[00:02][1:3.4]line2'),
+      '[0:1,50]译文1\n[00:02][1:3.4]译文2',
+    );
+  });
+
+  test('changing language mid-batch stops before the next request', () async {
+    var calls = 0;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('locale_language', 'en');
+    final translator = SubtitleTranslation(
+      TranslationService.forTesting((text) async {
+        calls++;
+        await prefs.setString('locale_language', 'zh');
+        return text.replaceAll('line', '翻译');
+      }),
+    );
+    await expectLater(
+      translator.translateCues(List.filled(500, 'line')),
+      throwsStateError,
+    );
+    expect(calls, 1);
+  });
+
+  test(
+    'unchanged bodies with different numbering whitespace are retried',
+    () async {
+      var calls = 0;
+      final translator = SubtitleTranslation(
+        TranslationService.forTesting(
+          (text) async => ++calls == 1 ? '[2]b\n[1]a' : '[1]甲\n[2]乙',
+        ),
+      );
+      expect(await translator.translateCues(['a', 'b']), ['a', 'b']);
+      expect(await translator.translateCues(['a', 'b']), ['甲', '乙']);
+      expect(calls, 2);
+    },
+  );
+
   test('duplicate or missing lines are rejected before caching', () async {
     var calls = 0;
     final translator = SubtitleTranslation(

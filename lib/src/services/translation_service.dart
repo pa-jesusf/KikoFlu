@@ -161,19 +161,18 @@ class TranslationService {
 
   final _pending = <String, Future<String>>{};
 
-  /// 翻译文本到应用当前语言
-  Future<String> translate(
-    String text, {
-    String? sourceLang,
-    bool Function(String)? validate,
-  }) async {
-    if (text.trim().isEmpty) return text;
+  /// 跨批翻译期间切换服务或语言时，停止后续请求，避免合并不同设置的译文。
+  Future<bool Function()> captureSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final settings = _settingsIdentity(prefs);
+    return () => _settingsIdentity(prefs) == settings;
+  }
+
+  String _settingsIdentity(SharedPreferences prefs) {
     final source = prefs.getString('translation_source') ?? 'google';
     final config = _getLanguageConfig(prefs, source);
-    final identity = jsonEncode([
+    return jsonEncode([
       source,
-      config.cacheSourceLang(sourceLang),
       config.cacheTargetLang(),
       if (source == 'llm') ...[
         prefs.getString(LLMSettingsNotifier.apiUrlPreferenceKey),
@@ -181,10 +180,31 @@ class TranslationService {
         prefs.getString(LLMSettingsNotifier.modelPreferenceKey),
         prefs.getString(LLMSettingsNotifier.promptPreferenceKey),
       ],
+    ]);
+  }
+
+  /// 翻译文本到应用当前语言
+  Future<String> translate(
+    String text, {
+    String? sourceLang,
+    bool Function(String)? validate,
+    bool Function()? shouldCache,
+    bool Function()? settingsUnchanged,
+  }) async {
+    if (text.trim().isEmpty) return text;
+    final prefs = await SharedPreferences.getInstance();
+    final source = prefs.getString('translation_source') ?? 'google';
+    final config = _getLanguageConfig(prefs, source);
+    final identity = jsonEncode([
+      _settingsIdentity(prefs),
+      config.cacheSourceLang(sourceLang),
       text,
     ]);
     final key = '${_cachePrefix}v2_${sha256.convert(utf8.encode(identity))}';
     final cached = await _getCachedTranslation(key);
+    if (settingsUnchanged?.call() == false) {
+      throw StateError('翻译设置已更改，请重试');
+    }
     if (cached != null && (validate == null || validate(cached))) return cached;
 
     // 同一字幕可由播放页和悬浮窗重复触发加载。共享进行中的请求，
@@ -201,7 +221,9 @@ class TranslationService {
         throw const FormatException('翻译服务返回的内容无效');
       }
       // 专名、数字等可能本就不需要翻译，保留显示但不缓存为成功译文。
-      if (text.trim() != result.trim()) await _cacheTranslation(key, result);
+      if (text.trim() != result.trim() && (shouldCache?.call() ?? true)) {
+        await _cacheTranslation(key, result);
+      }
       return result;
     } finally {
       if (identical(_pending[key], pending)) _pending.remove(key);

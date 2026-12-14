@@ -1,3 +1,4 @@
+import '../models/lyric/parsers/lrc_lyric_parser.dart';
 import '../models/lyric/parsers/web_vtt_lyric_parser.dart';
 import 'translation_service.dart';
 
@@ -11,7 +12,9 @@ class SubtitleTranslation {
     void Function(int, int)? onProgress,
   }) async {
     final timing = WebVttLyricParser.cueTimePattern;
-    final lrc = RegExp(r'^(\s*(?:\[\d+:\d{2}(?:[.:]\d+)?\]\s*)+)(.+)$');
+    final lrc = RegExp(
+      r'^(\s*(?:' + LrcLyricParser.formatPattern.pattern + r'\s*)+)(.+)$',
+    );
     final lines = text.split('\n');
     final timed = lines.any((line) => timing.hasMatch(line));
     if (!timed && !lines.any(lrc.hasMatch)) {
@@ -57,6 +60,7 @@ class SubtitleTranslation {
     void Function(int, int)? onProgress,
     bool Function()? isCurrent,
   }) async {
+    final settingsUnchanged = await service.captureSettings();
     final cues = texts.map((text) => text.split('\n')).toList();
     final positions = <(int, int)>[];
     for (var i = 0; i < cues.length; i++) {
@@ -94,6 +98,7 @@ class SubtitleTranslation {
               result.containsKey(id) ||
               body.isEmpty ||
               body.startsWith('Error:') ||
+              LrcLyricParser.matches(body) ||
               WebVttLyricParser.cueTimePattern.hasMatch(body)) {
             return false;
           }
@@ -102,7 +107,21 @@ class SubtitleTranslation {
         return result.length == index - start;
       }
 
-      await service.translate(block.toString(), validate: validate);
+      bool hasChanges() {
+        for (var n = start; n < index; n++) {
+          final (i, j) = positions[n];
+          if (cues[i][j].trim() != result[n - start + 1]) return true;
+        }
+        return false;
+      }
+
+      await service.translate(
+        block.toString(),
+        validate: validate,
+        shouldCache: hasChanges,
+        settingsUnchanged: settingsUnchanged,
+      );
+      if (!settingsUnchanged()) throw StateError('翻译设置已更改，请重试');
       if (isCurrent?.call() == false) return texts;
       for (var n = start; n < index; n++) {
         final (i, j) = positions[n];
