@@ -162,7 +162,7 @@ class DownloadPathService {
       final destination = await newDir.resolveSymbolicLinks();
       if (await FileSystemEntity.identical(source, destination)) {
         if (preference == null) {
-          await StorageService.savePath(_customPathKey, null);
+          await StorageService.saveStringChecked(_customPathKey, null);
         }
         return MigrationResult(success: true, message: '目录未改变，无需迁移');
       }
@@ -223,7 +223,7 @@ class DownloadPathService {
         throw StateError('原下载目录已改变');
       }
       saving = true;
-      await StorageService.savePath(_customPathKey, preference);
+      await StorageService.saveStringChecked(_customPathKey, preference);
     } catch (e, stack) {
       _log.error('下载目录迁移失败: $e\n$stack', tag: 'DownloadPath');
       // 保存失败时磁盘上的最终偏好可能未知，保留两份。复制阶段只清理本次新建项。

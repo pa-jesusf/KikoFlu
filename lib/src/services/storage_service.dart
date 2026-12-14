@@ -71,13 +71,13 @@ class StorageService {
     await _prefs.setString(key, value);
   }
 
-  /// 路径切换成功后会清理旧文件，必须确认持久化结果。
-  static Future<void> savePath(String key, String? value) async {
+  /// 切换目录或会话时需要检查持久化结果。
+  static Future<void> saveStringChecked(String key, String? value) async {
     try {
       final saved = value == null
           ? await _prefs.remove(key)
           : await _prefs.setString(key, value);
-      if (!saved) throw StateError('下载路径保存失败');
+      if (!saved) throw StateError('保存设置失败: $key');
     } catch (_) {
       await _prefs.reload();
       rethrow;

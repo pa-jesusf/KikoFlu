@@ -168,6 +168,7 @@ class AccountDatabase {
         where: 'id = ?',
         whereArgs: [id],
       );
+      if (result != 1) throw StateError('所选账号已不存在');
     });
     return result;
   }

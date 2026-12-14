@@ -23,7 +23,9 @@ class KikoeruApiService {
   String _order = 'create_date';
   String _sort = 'desc'; // 默认降序排列
 
-  KikoeruApiService() {
+  final String? _attemptCookie;
+
+  KikoeruApiService({String? attemptCookie}) : _attemptCookie = attemptCookie {
     _dio = Dio();
     _setupInterceptors();
   }
@@ -45,7 +47,12 @@ class KikoeruApiService {
           options.headers['Accept-Encoding'] = 'gzip';
 
           // 如果配置了服务器Cookie则添加到请求头中
-          options.headers.addAll(StorageService.serverCookieHeaders);
+          final cookie = _attemptCookie;
+          if (cookie == null) {
+            options.headers.addAll(StorageService.serverCookieHeaders);
+          } else if (cookie.isNotEmpty) {
+            options.headers['Cookie'] = cookie;
+          }
 
           // Add Authorization header if token exists
           // Only exclude for POST requests to auth endpoints (login/register)
@@ -103,6 +110,19 @@ class KikoeruApiService {
       ),
     );
   }
+
+  // 登录验证期间不改动当前账号正在使用的客户端。
+  KikoeruApiService forAuthentication(String? cookie) =>
+      KikoeruApiService(attemptCookie: cookie ?? '');
+
+  void clearSession() {
+    _host = null;
+    _token = null;
+    _dio.options.baseUrl = '';
+  }
+
+  String? get currentToken => _token;
+  String? get currentHost => _host;
 
   void init(String token, String host) {
     _token = token;
