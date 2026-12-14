@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kikoeru_flutter/src/services/storage_service.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -110,6 +115,32 @@ void main() {
       ]);
     },
   );
+
+  test('late history load cannot seek or play a newer paused queue', () async {
+    final dir = await Directory.systemTemp.createTemp('kiko-history-');
+    Hive.init(dir.path);
+    SharedPreferences.setMockInitialValues({});
+    await StorageService.init();
+    addTearDown(() async {
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+    final player = _Player()..slow = Completer();
+    final service = _Service(player, queue: _tracks);
+    addTearDown(service.dispose);
+    final first = service.playQueue(
+      [_tracks[1]],
+      initialPosition: const Duration(seconds: 20),
+    );
+    await player.started.future;
+    expect(await service.playQueue([_tracks[2]]), isTrue);
+    await service.pause();
+    player.slow!.complete(const Duration(minutes: 1));
+    expect(await first, isFalse);
+    expect(service.currentTrack, _tracks[2]);
+    expect(service.seeks, isEmpty);
+    expect(player.playing, isFalse);
+  });
 
   for (final fail in [true, false]) {
     test(

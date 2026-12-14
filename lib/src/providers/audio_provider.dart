@@ -232,12 +232,11 @@ class AudioPlayerController extends StateNotifier<AudioPlayerState> {
     if (shouldAppend) {
       final indexMap = await _service.appendTracks([track]);
       final targetIndex = indexMap[track.id];
-      if (targetIndex != null) {
-        await _service.skipToIndex(targetIndex);
+      if (targetIndex == null || !await _service.skipToIndex(targetIndex)) {
+        return;
       }
     } else {
-      await _service.updateQueue([track]);
-      await _service.play();
+      if (!await _service.playQueue([track])) return;
     }
     _ref.read(miniPlayerVisibilityProvider.notifier).show();
 
@@ -288,14 +287,13 @@ class AudioPlayerController extends StateNotifier<AudioPlayerState> {
       final indexMap = await _service.appendTracks(queueTracks);
       final targetTrack = queueTracks[queueStartIndex];
       final targetIndex = indexMap[targetTrack.id];
-      if (targetIndex != null) {
-        await _service.skipToIndex(targetIndex);
+      if (targetIndex == null || !await _service.skipToIndex(targetIndex)) {
+        return;
       }
     } else {
-      await _service.updateQueue(queueTracks, startIndex: queueStartIndex);
-      _log.captureOutput('[AudioController] updateQueue完成');
-      await _service.play();
-      _log.captureOutput('[AudioController] play完成');
+      if (!await _service.playQueue(queueTracks, startIndex: queueStartIndex)) {
+        return;
+      }
     }
     _ref.read(miniPlayerVisibilityProvider.notifier).show();
 

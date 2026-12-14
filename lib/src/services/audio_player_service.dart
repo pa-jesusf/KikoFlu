@@ -382,13 +382,34 @@ class AudioPlayerService {
   }
 
   // Queue management
-  Future<void> updateQueue(
+  Future<bool> playQueue(
+    List<AudioTrack> tracks, {
+    int startIndex = 0,
+    Duration? initialPosition,
+  }) async {
+    final pause = _pauseGeneration;
+    final request = await _replaceQueue(tracks, startIndex: startIndex);
+    if (request == null ||
+        request != _loadGeneration ||
+        pause != _pauseGeneration) {
+      return false;
+    }
+    bool current() => request == _loadGeneration && pause == _pauseGeneration;
+    if (initialPosition != null) {
+      await seek(initialPosition);
+      if (!current()) return false;
+    }
+    await play();
+    return current();
+  }
+
+  Future<int?> _replaceQueue(
     List<AudioTrack> tracks, {
     int startIndex = 0,
   }) async {
     if (tracks.isEmpty) {
       await clearQueue();
-      return;
+      return null;
     }
 
     _sessionCompleted = false;
@@ -399,17 +420,14 @@ class AudioPlayerService {
     _queue.addAll(tracks);
     _currentIndex = startIndex.clamp(0, tracks.length - 1);
     _shuffleOrder.clear();
-
     _queueController.add(List.from(_queue));
-
-    // Load the current track
-    if (tracks.isNotEmpty && _currentIndex < tracks.length) {
-      try {
-        await _loadTrack(tracks[_currentIndex], request);
-      } catch (_) {
-        if (request == _loadGeneration) await clearQueue();
-        rethrow;
-      }
+    try {
+      await _loadTrack(tracks[_currentIndex], request);
+      return request;
+    } catch (_) {
+      if (request != _loadGeneration) return null;
+      await clearQueue();
+      rethrow;
     }
   }
 
@@ -670,8 +688,11 @@ class AudioPlayerService {
     _handlingTrackCompletion = true;
     try {
       final pauseGeneration = _pauseGeneration;
+      final request = _loadGeneration;
+      bool current() =>
+          request == _loadGeneration && pauseGeneration == _pauseGeneration;
       _trackEndController.add(null);
-      if (pauseGeneration != _pauseGeneration) return;
+      if (!current()) return;
       final nextIndex = _adjacentIndex(1);
       if (_repeatMode == PlaybackRepeatMode.one) {
         // Single track repeat - replay current track
@@ -680,7 +701,7 @@ class AudioPlayerService {
           _completionHandled = false;
         }
         await seek(Duration.zero);
-        if (pauseGeneration != _pauseGeneration) return;
+        if (!current()) return;
         unawaited(play());
       } else if (nextIndex != null) {
         await _switchToIndexAndPlay(nextIndex, automatic: true);
@@ -688,7 +709,7 @@ class AudioPlayerService {
         // A naturally completed non-looping queue must not reappear next launch.
         _sessionCompleted = true;
         await pause();
-        await _clearPlaybackSession();
+        if (request == _loadGeneration) await _clearPlaybackSession();
       }
     } catch (e) {
       _log.captureOutput('[Audio] Failed to advance playback queue: $e');
@@ -865,7 +886,9 @@ class AudioPlayerService {
     if (Platform.isMacOS) {
       _completionHandled = false;
     }
+    final request = _loadGeneration;
     await _player.seek(position);
+    if (request != _loadGeneration) return;
     _hapticsService.seek(position);
     _updatePlaybackState();
     await persistPlaybackPosition();
@@ -906,13 +929,12 @@ class AudioPlayerService {
     }
   }
 
-  Future<void> skipToIndex(int index) async {
-    if (index >= 0 && index < _queue.length) {
-      await _switchToIndexAndPlay(index);
-    }
+  Future<bool> skipToIndex(int index) async {
+    if (index < 0 || index >= _queue.length) return false;
+    return _switchToIndexAndPlay(index);
   }
 
-  Future<void> _switchToIndexAndPlay(
+  Future<bool> _switchToIndexAndPlay(
     int index, {
     bool automatic = false,
   }) async {
@@ -923,9 +945,10 @@ class AudioPlayerService {
     try {
       await _loadTrack(_queue[index], request);
       if (request != _loadGeneration || pauseGeneration != _pauseGeneration) {
-        return;
+        return false;
       }
       await play();
+      return request == _loadGeneration && pauseGeneration == _pauseGeneration;
     } catch (_) {
       if (request == _loadGeneration) {
         final previousIndex = _queue.indexOf(previous);
@@ -1014,7 +1037,8 @@ class AudioPlayerService {
     if (tracks.isEmpty) return indexMap;
 
     if (_queue.isEmpty) {
-      await updateQueue(tracks);
+      final request = await _replaceQueue(tracks);
+      if (request != _loadGeneration) return indexMap;
       for (var i = 0; i < _queue.length; i++) {
         indexMap[_queue[i].id] = i;
       }
