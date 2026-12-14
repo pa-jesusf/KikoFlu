@@ -179,6 +179,15 @@ class DownloadService {
     }
   }
 
+  static Options downloadOptions(String url) {
+    final host = Uri.tryParse(StorageService.getString('server_host') ?? '');
+    final target = Uri.tryParse(url);
+    final sameSite = host != null && target != null &&
+        host.host.isNotEmpty && target.host == host.host &&
+        host.scheme == target.scheme && host.port == target.port;
+    return Options(headers: sameSite ? StorageService.serverCookieHeaders : {});
+  }
+
   // 下载封面图片到本地
   Future<String?> _downloadCoverImage(
     int workId,
@@ -200,8 +209,9 @@ class DownloadService {
       }
 
       // 下载图片
-      _dio.options.headers.addAll(StorageService.serverCookieHeaders);
-      await _dio.download(coverUrl, coverFile.path);
+      await _dio.download(
+        coverUrl, coverFile.path, options: downloadOptions(coverUrl),
+      );
       return coverFile.path;
     } catch (e) {
       _log.error('下载封面图片失败: $e', tag: 'Download');
@@ -768,7 +778,6 @@ class DownloadService {
       const updateInterval = 500; // 500ms 更新一次
       int? firstReportedTotal; // 记录首次收到的total，用于诊断进度跳变
 
-      _dio.options.headers.addAll(StorageService.serverCookieHeaders);
 
       _log.info(
         '开始网络下载: ${task.fileName}, url=${task.downloadUrl}',
@@ -779,6 +788,7 @@ class DownloadService {
       await _dio.download(
         task.downloadUrl,
         tempFilePath,
+        options: downloadOptions(task.downloadUrl),
         cancelToken: cancelToken,
         onReceiveProgress: (received, total) {
           if (total != -1) {

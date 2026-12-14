@@ -22,6 +22,18 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
+  test('download options use only this request and the current site', () async {
+    const url = 'https://site.example/audio';
+    await StorageService.setString('server_host', 'https://site.example');
+    await StorageService.setString('server_cookie', 'first');
+    final first = DownloadService.downloadOptions(url);
+    await StorageService.setString('server_host', 'https://other.example');
+    expect(DownloadService.downloadOptions(url).headers, isEmpty);
+    await StorageService.remove('server_cookie');
+    expect(DownloadService.downloadOptions('https://other.example/cover').headers, isEmpty);
+    expect(first.headers?['Cookie'], 'first');
+  });
+
   test('single file deletion keeps downloads and imported sidecars', () async {
     final path = '$root/123456';
     await Directory(path).create(recursive: true);
