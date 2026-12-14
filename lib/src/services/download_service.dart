@@ -1045,12 +1045,13 @@ class DownloadService {
         if (work != null) throw StateError('存在多个同编号作品目录，请先确认文件位置');
         work = entry;
       }
-      final expectedName =
+      // 新下载尚未重扫时没有目录元数据，只能删除实际下载所用的数字目录。
+      final recordedName =
           task.workMetadata?[LocalWorkMetadataService.localWorkDirNameKey];
-      if (work == null ||
-          (expectedName is String &&
-              expectedName.isNotEmpty &&
-              p.basename(work.path) != expectedName)) {
+      final expectedName = recordedName is String && recordedName.isNotEmpty
+          ? recordedName
+          : workId.toString();
+      if (work == null || p.basename(work.path) != expectedName) {
         throw StateError('作品目录已变化，请重新扫描后再删除');
       }
       await deleteFile(workId, task.fileName, workDirPath: work.path);
@@ -1790,7 +1791,10 @@ class DownloadService {
                   downloadedBytes: await entity.length(),
                   createdAt: entity.statSync().modified,
                   completedAt: entity.statSync().modified,
-                  workMetadata: metadata,
+                  workMetadata: metadata ?? {
+                    LocalWorkMetadataService.localWorkDirNameKey:
+                        p.basename(workDir.path),
+                  },
                 );
                 newTasks.add(newTask);
                 _log.info('发现新文件: $fullFileName ($workTitle)', tag: 'Download');

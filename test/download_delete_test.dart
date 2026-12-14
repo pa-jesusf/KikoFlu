@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:kikoeru_flutter/src/models/download_task.dart';
@@ -88,6 +89,42 @@ void main() {
         ),
         isNull,
       );
+    },
+  );
+
+  test(
+    'before metadata sync a download never deletes a renamed import',
+    () async {
+      final task = DownloadTask(
+        id: '123456:path:a.wav',
+        workId: 123456,
+        workTitle: 'original',
+        fileName: 'a.wav',
+        downloadUrl: 'https://site.example/audio',
+        status: DownloadStatus.completed,
+        createdAt: DateTime.now(),
+      );
+      await StorageService.setString(
+        'download_tasks',
+        jsonEncode([task.toJson()]),
+      );
+      // 离线启动，保留没有目录名的任务，挂载后先删除再重扫。
+      await service.initialize();
+      final imported = await Directory(
+        '$root/RJ0123456 Other',
+      ).create(recursive: true);
+      final replacement = await File(
+        '${imported.path}/a.wav',
+      ).writeAsString('keep');
+      await expectLater(service.deleteTask(task.id), throwsStateError);
+      expect(await replacement.readAsString(), 'keep');
+      await imported.rename('${tmp.path}/other');
+      await Directory('$root/123456').create();
+      final original = await File(
+        '$root/123456/a.wav',
+      ).writeAsString('original');
+      await service.deleteTask(task.id);
+      expect(await original.exists(), isFalse);
     },
   );
 
