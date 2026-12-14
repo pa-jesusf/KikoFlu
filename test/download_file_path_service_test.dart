@@ -27,6 +27,18 @@ Map<String, dynamic> folderItem(
 
 void main() {
   group('DownloadFilePathService', () {
+    test('collision suffix survives a second pass through the downloader', () {
+      final prefix = 'A' * 76;
+      final items = DownloadFilePathService.annotateFileTreeWithLocalPaths([
+        for (var i = 0; i < 15; i++) fileItem('$prefix$i.wav'),
+      ]);
+      final names = items.map((item) =>
+          DownloadFilePathService.localRelativePathOf(item)!).toList();
+      expect(names.toSet(), hasLength(15));
+      expect(names.map(DownloadFilePathService.safeRelativePath), names);
+      expect(names, everyElement(endsWith('.wav')));
+    });
+
     test('sanitizes path separators and platform-reserved characters', () {
       expect(
         DownloadFilePathService.safeRelativePath(

@@ -272,7 +272,14 @@ class DownloadFilePathService {
 
     var index = 2;
     while (true) {
-      final candidateName = '$baseName ($index)$extension';
+      final suffix = ' ($index)';
+      final room = maxSegmentLength - suffix.length - extension.length;
+      final stem = room > 0 ? baseName : name;
+      final limit = room > 0 ? room : maxSegmentLength - suffix.length;
+      final prefix = stem.length <= limit ? stem : stem.substring(0, limit);
+      final candidateName = safePathSegment(
+        '${prefix.trimRight()}$suffix${room > 0 ? extension : ''}',
+      );
       final candidate =
           parent.isEmpty ? candidateName : '$parent/$candidateName';
       if (seenPaths.add(candidate)) return candidate;
