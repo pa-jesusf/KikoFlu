@@ -17,6 +17,7 @@ import '../services/log_service.dart';
 import '../utils/encoding_utils.dart';
 import '../services/server_lyric_service.dart';
 import '../services/translation_service.dart';
+import '../services/subtitle_translation.dart';
 import '../services/storage_service.dart';
 import 'auth_provider.dart';
 import 'audio_provider.dart';
@@ -654,11 +655,10 @@ class LyricController extends StateNotifier<LyricState> {
         return null;
       }
 
-      // 将歌词行用换行符拼接后复用文本浏览的分块翻译机制。
-      const separator = '\n';
-      final joinedText = textsToTranslate.join(separator);
-      final translatedText = await translationService.translateLongText(
-        joinedText,
+      final translatedTexts = await SubtitleTranslation(translationService).translateCues(
+        textsToTranslate,
+        isCurrent: () => _isCurrentTranslationRequest(requestId) &&
+            _isSameTrack(currentTrack, ref.read(currentTrackProvider).value),
         onProgress: (current, total) {
           if (_isCurrentTranslationRequest(requestId)) {
             state = state.copyWith(
@@ -676,19 +676,6 @@ class LyricController extends StateNotifier<LyricState> {
           state = state.copyWith(isTranslating: false);
         }
         return null;
-      }
-
-      // 将翻译结果按换行符拆回逐行，映射回原歌词
-      final translatedTexts = translatedText.split(separator);
-      if (translatedTexts.length > textsToTranslate.length) {
-        final overflow = translatedTexts.skip(textsToTranslate.length - 1);
-        translatedTexts
-          ..removeRange(textsToTranslate.length - 1, translatedTexts.length)
-          ..add(overflow.join(' '));
-      } else if (translatedTexts.length < textsToTranslate.length) {
-        for (var i = translatedTexts.length; i < textsToTranslate.length; i++) {
-          translatedTexts.add(textsToTranslate[i]);
-        }
       }
 
       // 构建翻译后的歌词列表（保留原时间戳）

@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/cache_service.dart';
 import '../services/log_service.dart';
 import '../services/translation_service.dart';
+import '../services/subtitle_translation.dart';
 import '../services/subtitle_library_service.dart';
 import '../services/storage_service.dart';
 import '../utils/snackbar_util.dart';
@@ -606,7 +607,7 @@ class _TextPreviewScreenState extends State<TextPreviewScreen> {
 
     try {
       final translationService = TranslationService();
-      final translated = await translationService.translateLongText(
+      final translated = await SubtitleTranslation(translationService).preview(
         _content!,
         onProgress: (current, total) {
           if (!mounted) return;
