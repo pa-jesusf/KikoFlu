@@ -380,6 +380,7 @@ class LyricController extends StateNotifier<LyricState> {
     final api = ref.read(kikoeruApiServiceProvider);
     bool current() {
       if (!_isCurrentLoadRequest(requestId)) return false;
+      if (!_isSameTrack(ref.read(currentTrackProvider).value, track)) return false;
       final auth = ref.read(authProvider);
       return auth.isLoggedIn && auth.host == session.host &&
           auth.token == session.token && auth.currentUser?.name == session.currentUser?.name &&
