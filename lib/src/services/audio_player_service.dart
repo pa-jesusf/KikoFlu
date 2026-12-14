@@ -799,6 +799,15 @@ class AudioPlayerService {
 
   // Playback controls
   Future<void> play() async {
+    if (Platform.isMacOS &&
+        _completionHandled &&
+        !_player.playing &&
+        _player.processingState == ProcessingState.completed) {
+      final request = _loadGeneration;
+      final pause = _pauseGeneration;
+      await seek(Duration.zero);
+      if (request != _loadGeneration || pause != _pauseGeneration) return;
+    }
     _sessionCompleted = false;
 
     // macOS specific: Ensure completion check timer is running
@@ -866,22 +875,14 @@ class AudioPlayerService {
     final totalDuration = _player.duration;
     if (totalDuration != null) {
       final newPosition = currentPosition + duration;
-      await _player.seek(
-        newPosition > totalDuration ? totalDuration : newPosition,
-      );
-      _updatePlaybackState();
-      await persistPlaybackPosition();
+      await seek(newPosition > totalDuration ? totalDuration : newPosition);
     }
   }
 
   Future<void> seekBackward(Duration duration) async {
     final currentPosition = _player.position;
     final newPosition = currentPosition - duration;
-    await _player.seek(
-      newPosition < Duration.zero ? Duration.zero : newPosition,
-    );
-    _updatePlaybackState();
-    await persistPlaybackPosition();
+    await seek(newPosition < Duration.zero ? Duration.zero : newPosition);
   }
 
   Future<void> skipToNext() async {

@@ -33,7 +33,7 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Duration get position => Duration.zero;
   @override
-  Duration? get duration => null;
+  Duration get duration => const Duration(minutes: 1);
 
   @override
   Future<void> play() async => playing = true;
@@ -68,6 +68,14 @@ class _Service extends AudioPlayerService {
 
   @override
   Future<void> persistPlaybackPosition() async {}
+
+  final seeks = <Duration>[];
+  @override
+  Future<void> seek(Duration position) async {
+    seeks.add(position);
+    await super.seek(position);
+  }
+
   @override
   Future<void> persistPlaybackSession() async {}
 }
@@ -86,6 +94,22 @@ void main() {
     player.loadedUrls.clear();
     return (player, service);
   }
+
+  test(
+    'skip buttons share the haptics-aware seek and clamp to the track',
+    () async {
+      final service = _Service(_Player(), queue: _tracks);
+      addTearDown(service.dispose);
+      await service.seekForward(const Duration(seconds: 10));
+      await service.seekForward(const Duration(minutes: 2));
+      await service.seekBackward(const Duration(seconds: 10));
+      expect(service.seeks, [
+        const Duration(seconds: 10),
+        const Duration(minutes: 1),
+        Duration.zero,
+      ]);
+    },
+  );
 
   for (final fail in [true, false]) {
     test(

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:math';
 
@@ -114,6 +115,34 @@ void main() {
     expect(service.currentIndex, 0);
     await service.dispose();
   });
+
+  testWidgets(
+    'macOS replays from the start after timer pauses at EOF',
+    (tester) async {
+      final player = _Player();
+      final service = _Service(player, queue: [_first, _second]);
+      final timer = SleepTimerController(
+        service,
+        pause: service.pause,
+        now: tester.binding.clock.now,
+      );
+      timer.setTimer(const Duration(seconds: 1), finishCurrentTrack: true);
+      await tester.pump(const Duration(seconds: 1));
+      player.complete();
+      await tester.pump();
+      expect(player.playing, isFalse);
+      await service.play();
+      expect(player.seeks, 1);
+      expect(player.playing, isTrue);
+      expect(service.currentIndex, 0);
+      player.complete();
+      await tester.pump();
+      expect(service.currentIndex, 1);
+      timer.dispose();
+      await service.dispose();
+    },
+    skip: !Platform.isMacOS,
+  );
 
   for (final mode in PlaybackRepeatMode.values) {
     testWidgets('normal playback still advances or repeats in $mode', (
