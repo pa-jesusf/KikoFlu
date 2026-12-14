@@ -68,37 +68,29 @@ class EncodingUtils {
       // UTF-8 解码失败，继续尝试其他编码
     }
 
-    // 5. 尝试 GBK 解码（简体中文）
-    // GBK 比 Shift-JIS 优先，因为字幕文件更多是中文
+    // 两种编码都能解码时优先 GBK，只有可无损往返且包含连续假名
+    // 的 Shift-JIS 正文才改变优先级。纯汉字短句无法可靠区分。
+    String? chinese;
     try {
       final decoded = gbk.decode(bytes);
-      // 验证：检查是否有替换字符
-      if (decoded.isNotEmpty &&
-          !decoded.contains('\uFFFD') &&
-          !decoded.contains('�')) {
-        // 额外验证：检查是否有合理的中文字符比例
-        if (_hasReasonableContent(decoded)) {
-          return (decoded, 'GBK');
-        }
+      if (!decoded.contains('\uFFFD') && _hasReasonableContent(decoded)) {
+        chinese = decoded;
       }
-    } catch (e) {
-      // GBK 解码失败
+    } catch (_) {
+      // 继续尝试日文编码。
     }
-
-    // 6. 尝试 Shift-JIS 解码（日文）
     try {
       final decoded = shiftJis.decode(bytes);
-      // 验证：检查是否有替换字符
-      if (decoded.isNotEmpty &&
-          !decoded.contains('\uFFFD') &&
-          !decoded.contains('�')) {
-        if (_hasReasonableContent(decoded)) {
-          return (decoded, 'Shift-JIS');
-        }
+      if (!decoded.contains('\uFFFD') && _hasReasonableContent(decoded) &&
+          (chinese == null ||
+              (RegExp(r'[ぁ-ゖァ-ヺー]{2,}').hasMatch(decoded) &&
+                  _matchesBytes(bytes, shiftJis.encode(decoded))))) {
+        return (decoded, 'Shift-JIS');
       }
-    } catch (e) {
-      // Shift-JIS 解码失败
+    } catch (_) {
+      // 日文编码不可用时沿用原有回退顺序。
     }
+    if (chinese != null) return (chinese, 'GBK');
 
     // 7. 最后尝试 Latin1（不会失败，但可能显示乱码）
     try {
@@ -107,6 +99,14 @@ class EncodingUtils {
       // 如果连 Latin1 都失败，返回错误提示
       return ('文件编码无法识别，无法正确显示内容', 'Unknown');
     }
+  }
+
+  static bool _matchesBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   /// 检查解码后的内容是否合理

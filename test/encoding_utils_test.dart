@@ -360,15 +360,11 @@ void main() {
   // Shift-JIS 编码（日文）
   // ============================================================
   group('Shift-JIS', () {
-    test('Shift-JIS 与 GBK 字节重叠', () {
-      // Shift-JIS 和 GBK 的字节范围有大量重叠
-      // GBK 检测优先级高于 Shift-JIS，所以纯日文 Shift-JIS 可能被误识别为 GBK
-      // 这是已知的设计权衡：中文字幕更常见，所以 GBK 优先
-      const text = 'あいう';
-      final encoded = EncodingUtils.encodeString(text, 'Shift-JIS');
-      final (_, encoding) = EncodingUtils.decodeBytes(encoded);
-      // GBK 优先，所以 Shift-JIS 编码的纯假名会被识别为 GBK
-      expect(['GBK', 'Shift-JIS'], contains(encoding));
+    test('连续假名优先识别为 Shift-JIS', () {
+      for (final text in ['あいう', 'こんにちは', 'テスト', '音声テストです。']) {
+        final encoded = EncodingUtils.encodeString(text, 'Shift-JIS');
+        expect(EncodingUtils.decodeBytes(encoded), (text, 'Shift-JIS'));
+      }
     });
 
     test('Shift-JIS 编码→解码一致性 (encodeString 往返)', () {
@@ -583,16 +579,12 @@ void main() {
       expect(content, ass);
     });
 
-    test('Shift-JIS 日文字幕 (GBK 优先导致误判)', () {
-      // Shift-JIS 编码的日文会被 GBK 优先捕获（设计偏好）
-      // 实际场景中，带 BOM 的 UTF-8/UTF-16 可避免此问题
+    test('Shift-JIS 日文字幕', () {
       const text = 'こんにちは\nこれは日本語の字幕です';
       final bytes = EncodingUtils.encodeString(text, 'Shift-JIS');
       final (content, encoding) = EncodingUtils.decodeBytes(bytes);
-      // GBK 优先级高，可能错误解码日文
-      expect(['GBK', 'Shift-JIS'], contains(encoding));
-      // 不崩溃即可，内容可能不同
-      expect(content.isNotEmpty, isTrue);
+      expect(encoding, 'Shift-JIS');
+      expect(content, text);
     });
   });
 }
