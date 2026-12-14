@@ -362,12 +362,26 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
 
     if (confirmed == true) {
-      await DownloadService.instance.deleteTask(task.id);
+      if (!await _deleteTask(task.id)) return;
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(S.of(context).deleted)));
       }
+    }
+  }
+
+  Future<bool> _deleteTask(String taskId) async {
+    try {
+      await DownloadService.instance.deleteTask(taskId);
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(S.of(context).deleteFailedWithError('$error'))),
+        );
+      }
+      return false;
     }
   }
 
@@ -384,19 +398,22 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 
     if (confirmed == true) {
       final taskIds = List<String>.from(_selectedTaskIds);
+      var deleted = 0;
       for (final taskId in taskIds) {
-        await DownloadService.instance.deleteTask(taskId);
+        if (!await _deleteTask(taskId)) break;
+        deleted++;
       }
 
+      if (!mounted) return;
       setState(() {
         _isSelectionMode = false;
         _selectedTaskIds.clear();
         _selectedWorkIds.clear();
       });
 
-      if (mounted) {
+      if (deleted == taskIds.length) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(S.of(context).deletedNFiles(taskIds.length))),
+          SnackBar(content: Text(S.of(context).deletedNFiles(deleted))),
         );
       }
     }

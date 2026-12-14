@@ -1017,7 +1017,14 @@ class DownloadService {
         if (work != null) throw StateError('存在多个同编号作品目录，请先确认文件位置');
         work = entry;
       }
-      if (work == null) throw StateError('找不到作品目录，请重新扫描');
+      final expectedName =
+          task.workMetadata?[LocalWorkMetadataService.localWorkDirNameKey];
+      if (work == null ||
+          (expectedName is String &&
+              expectedName.isNotEmpty &&
+              p.basename(work.path) != expectedName)) {
+        throw StateError('作品目录已变化，请重新扫描后再删除');
+      }
       await deleteFile(workId, task.fileName, workDirPath: work.path);
       return;
     }

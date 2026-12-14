@@ -61,7 +61,13 @@ void main() {
       await expectLater(service.deleteTask(id), throwsStateError);
       expect(await file.exists(), isTrue);
       expect(service.tasks.single.id, id);
-      await other.delete();
+      final replacement = await File('${other.path}/a.wav').writeAsString('keep');
+      final original = await Directory(path).rename('${tmp.path}/moved');
+      await expectLater(service.deleteTask(id), throwsStateError);
+      expect(await replacement.readAsString(), 'keep');
+      expect(service.tasks.single.id, id);
+      await original.rename(path);
+      await other.delete(recursive: true);
       await service.deleteTask(id);
       expect(await file.exists(), isFalse);
       await service.reloadMetadataFromDisk();
