@@ -15,6 +15,7 @@ import '../services/subtitle_library_service.dart';
 import '../services/subtitle_database.dart';
 import '../services/log_service.dart';
 import '../utils/encoding_utils.dart';
+import '../services/server_lyric_service.dart';
 import '../services/translation_service.dart';
 import '../services/storage_service.dart';
 import 'auth_provider.dart';
@@ -36,6 +37,7 @@ class LyricState {
   final int translatedCount;
   final int translationTotal;
   final String? translatedSubtitlePath;
+  final bool isAILyric; // 字幕来自服务器的 AI 生成歌词
 
   LyricState({
     this.lyrics = const [],
@@ -49,6 +51,7 @@ class LyricState {
     this.translatedCount = 0,
     this.translationTotal = 0,
     this.translatedSubtitlePath,
+    this.isAILyric = false,
   });
 
   LyricState copyWith({
@@ -63,6 +66,7 @@ class LyricState {
     int? translatedCount,
     int? translationTotal,
     String? translatedSubtitlePath,
+    bool? isAILyric,
   }) {
     return LyricState(
       lyrics: lyrics ?? this.lyrics,
@@ -77,6 +81,7 @@ class LyricState {
       translationTotal: translationTotal ?? this.translationTotal,
       translatedSubtitlePath:
           translatedSubtitlePath ?? this.translatedSubtitlePath,
+      isAILyric: isAILyric ?? this.isAILyric,
     );
   }
 
@@ -173,6 +178,7 @@ class LyricController extends StateNotifier<LyricState> {
       lyrics: state.lyrics,
       isLoading: true,
       lyricUrl: state.lyricUrl,
+      isAILyric: state.isAILyric,
       timelineOffset: state.timelineOffset,
     );
   }
@@ -205,6 +211,9 @@ class LyricController extends StateNotifier<LyricState> {
     );
 
     try {
+      final session = ServerLyricService.trackIndex(track) == null
+          ? null
+          : ref.read(authProvider);
       // 获取字幕库优先级设置
       final libraryPriority = ref.read(subtitleLibraryPriorityProvider);
       final isLibraryFirst = libraryPriority == SubtitleLibraryPriority.highest;
@@ -239,6 +248,10 @@ class LyricController extends StateNotifier<LyricState> {
           }
         }
 
+        final serverLoaded = await _loadLyricFromServer(track, requestId, session);
+        if (!_isCurrentLoadRequest(requestId)) return;
+        if (serverLoaded) return;
+
         _log.captureOutput('[Lyric] 未找到匹配字幕: track="${track.title}"');
         _setStateForLoadRequest(
           requestId,
@@ -265,6 +278,10 @@ class LyricController extends StateNotifier<LyricState> {
       final workId = track.workId;
 
       if (hash == null || host.isEmpty || workId == null) {
+        // 命中了本地文件但无法流式取回：再尝试服务器歌词（含 AI 歌词）
+        final serverLoaded = await _loadLyricFromServer(track, requestId, session);
+        if (!_isCurrentLoadRequest(requestId)) return;
+        if (serverLoaded) return;
         _setStateForLoadRequest(
           requestId,
           LyricState(lyrics: [], isLoading: false),
@@ -355,6 +372,28 @@ class LyricController extends StateNotifier<LyricState> {
         ),
       );
     }
+  }
+
+  Future<bool> _loadLyricFromServer(
+      AudioTrack track, int requestId, AuthState? session) async {
+    if (session == null || !session.isLoggedIn) return false;
+    final api = ref.read(kikoeruApiServiceProvider);
+    bool current() {
+      if (!_isCurrentLoadRequest(requestId)) return false;
+      final auth = ref.read(authProvider);
+      return auth.isLoggedIn && auth.host == session.host &&
+          auth.token == session.token && auth.currentUser?.name == session.currentUser?.name &&
+          api.currentHost == session.host && api.currentToken == session.token;
+    }
+
+    final result = await ServerLyricService.load(api, track, current);
+    if (result == null || !current()) return false;
+    _setStateForLoadRequest(requestId, LyricState(
+      lyrics: result.lines,
+      lyricUrl: result.url,
+      isAILyric: result.isAI,
+    ));
+    return true;
   }
 
   // 从字幕库查找匹配的字幕文件（使用数据库查询）
@@ -728,6 +767,7 @@ class LyricController extends StateNotifier<LyricState> {
       error: state.error,
       lyricUrl: state.lyricUrl,
       timelineOffset: state.timelineOffset,
+      isAILyric: state.isAILyric,
     );
   }
 
