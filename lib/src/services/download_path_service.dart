@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -126,65 +127,15 @@ class DownloadPathService {
 
   static Future<MigrationResult> _setCustomPath(String newPath) async {
     final oldDir = await getDownloadDirectory();
-    if (!await oldDir.exists()) return _unavailable();
-    final newDir = Directory(newPath);
-
-    // 确保新目录存在
-    if (!await newDir.exists()) {
-      try {
-        await newDir.create(recursive: true);
-      } catch (e) {
-        return MigrationResult(
-          success: false,
-          message: '无法创建目录: $e',
-        );
-      }
-    }
-
-    // 如果新旧路径相同，不需要迁移
-    if (oldDir.path == newPath) {
-      return MigrationResult(
-        success: true,
-        message: '目录未改变，无需迁移',
-      );
-    }
-
-    // 执行文件迁移
-    final migrationResult = await _migrateFiles(oldDir, newDir);
-
-    if (migrationResult.success) {
-      // 保存新路径
-      await StorageService.setString(_customPathKey, newPath);
-    }
-
-    return migrationResult;
+    return _migrateFiles(oldDir, Directory(newPath), newPath);
   }
 
-  /// 将下载目录迁移回默认路径
   static Future<MigrationResult> migrateToDefaultPath() =>
-      SubtitleLibraryAccess.run(_migrateToDefaultPath);
-
-  static Future<MigrationResult> _migrateToDefaultPath() async {
-    final currentDir = await getDownloadDirectory();
-    if (!await currentDir.exists()) return _unavailable();
-    final defaultDir = await _getDefaultDownloadDirectory();
-
-    if (currentDir.path == defaultDir.path) {
-      await clearCustomPath();
-      return MigrationResult(
-        success: true,
-        message: '当前已使用默认路径',
-      );
-    }
-
-    final result = await _migrateFiles(currentDir, defaultDir);
-
-    if (result.success) {
-      await clearCustomPath();
-    }
-
-    return result;
-  }
+      SubtitleLibraryAccess.run(() async {
+        final current = await getDownloadDirectory();
+        if (!await current.exists()) return _unavailable();
+        return _migrateFiles(current, await _getDefaultDownloadDirectory(), null);
+      });
 
   static MigrationResult _unavailable() => MigrationResult(
     success: false,
@@ -192,25 +143,30 @@ class DownloadPathService {
     error: DownloadFolderError.unavailable,
   );
 
-  /// 迁移文件从旧目录到新目录
-  /// 只迁移符合下载结构的文件（数字或 RJ 命名的 workId 文件夹）
-  /// 保护用户可能存放在下载目录中的其他文件
+  // 复制、校验并保存新路径后才允许清理源文件。目标已有的作品不合并或覆盖。
   static Future<MigrationResult> _migrateFiles(
     Directory oldDir,
     Directory newDir,
+    String? preference,
   ) async {
+    final copied = <({File source, File target, FileStat stat})>[];
+    final created = <Directory>[];
+    final sourceDirs = <Directory>[];
+    final previous = getCustomPath();
+    var saving = false;
+    var libraryCopied = false;
     try {
-      // 检查旧目录是否存在
-      if (!await oldDir.exists()) {
-        return _unavailable();
-      }
-
-      // A destination inside an old work folder would be copied into
-      // itself, then removed when the source work folder is cleaned up.
+      if (!await oldDir.exists()) return _unavailable();
+      await newDir.create(recursive: true);
       final source = await oldDir.resolveSymbolicLinks();
       final destination = await newDir.resolveSymbolicLinks();
-      if (await FileSystemEntity.identical(source, destination) ||
-          p.isWithin(source, destination) || p.isWithin(destination, source)) {
+      if (await FileSystemEntity.identical(source, destination)) {
+        if (preference == null) {
+          await StorageService.savePath(_customPathKey, null);
+        }
+        return MigrationResult(success: true, message: '目录未改变，无需迁移');
+      }
+      if (p.isWithin(source, destination) || p.isWithin(destination, source)) {
         return MigrationResult(
           success: false,
           message: '下载目录重叠',
@@ -218,148 +174,110 @@ class DownloadPathService {
         );
       }
 
-      int fileCount = 0;
-      int workFolderCount = 0;
-      int skippedCount = 0;
-      int errorCount = 0;
-      final List<String> skippedItems = [];
-
-      // Prepare the subtitle library before touching downloaded works. An
-      // unfinished path migration blocks relocation; never copy staged names
-      // into a different root or delete a partially copied source library.
-      final oldLibrary = Directory(p.join(oldDir.path, 'subtitle_library'));
-      if (await oldLibrary.exists()) {
-        await SubtitleLibraryService.withStorage((storage) =>
-          storage.copyTo(p.join(newDir.path, 'subtitle_library')));
-      }
-
-      // 只遍历旧目录的第一层（不递归）
-      await for (final entity in oldDir.list(followLinks: false)) {
-        if (entity is Directory) {
-          // 获取文件夹名称
-          final folderName = entity.path.split(Platform.pathSeparator).last;
-          if (folderName == 'subtitle_library') continue;
-          final workId = LocalWorkMetadataService.parseWorkIdFromName(
-            folderName,
-          );
-
-          // 字幕库已单独处理，这里仅迁移作品文件夹。
-          if (workId != null) {
-            try {
-              final before = errorCount;
-              final newWorkDir = Directory(p.join(newDir.path, folderName));
-              await newWorkDir.create(recursive: true);
-
-              // 递归复制该作品文件夹的所有内容
-              int folderFileCount = 0;
-              await for (final fileEntity
-                  in entity.list(recursive: true, followLinks: false)) {
-                try {
-                  final relativePath =
-                      fileEntity.path.substring(entity.path.length + 1);
-                  final newPath = p.join(newWorkDir.path, relativePath);
-
-                  if (fileEntity is File) {
-                    final newFile = File(newPath);
-                    await newFile.parent.create(recursive: true);
-                    await fileEntity.copy(newPath);
-                    folderFileCount++;
-                  } else if (fileEntity is Directory) {
-                    await Directory(newPath).create(recursive: true);
-                  }
-                } catch (e) {
-                  _log.error('复制文件失败: ${fileEntity.path}, 错误: $e',
-                      tag: 'DownloadPath');
-                  errorCount++;
-                }
-              }
-
-              fileCount += folderFileCount;
-              if (errorCount != before) continue;
-              workFolderCount++;
-              _log.info('已迁移作品文件夹 $folderName: $folderFileCount 个文件',
-                  tag: 'DownloadPath');
-
-              // 迁移成功后删除原文件夹
-              try {
-                await entity.delete(recursive: true);
-              } catch (e) {
-                _log.error('删除原文件夹失败: $folderName, 错误: $e',
-                    tag: 'DownloadPath');
-                errorCount++;
-              }
-            } catch (e) {
-              _log.error('迁移文件夹失败: $folderName, 错误: $e', tag: 'DownloadPath');
-              errorCount++;
+      Future<void> copyDirectory(Directory original, Directory target) async {
+        if (await FileSystemEntity.type(target.path, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+          throw FileSystemException('目标已存在，请选择空目录', target.path);
+        }
+        await target.create();
+        created.add(target);
+        sourceDirs.add(original);
+        await for (final entry in original.list(followLinks: false)) {
+          final path = p.join(target.path, p.basename(entry.path));
+          if (entry is Directory) {
+            await copyDirectory(entry, Directory(path));
+          } else if (entry is File) {
+            final stat = await entry.stat();
+            final file = await File(path).create(exclusive: true);
+            copied.add((source: entry, target: file, stat: stat));
+            await entry.openRead().pipe(file.openWrite());
+            if (await file.length() != stat.size ||
+                await sha256.bind(entry.openRead()).first !=
+                    await sha256.bind(file.openRead()).first) {
+              throw FileSystemException('下载文件副本校验失败', path);
             }
           } else {
-            // 跳过非作品命名且不是字幕库的文件夹（可能是用户的其他文件）
-            skippedCount++;
-            skippedItems.add(folderName);
-            _log.debug('跳过文件夹: $folderName', tag: 'DownloadPath');
+            throw FileSystemException('作品内包含不能安全移动的链接', entry.path);
           }
-        } else if (entity is File) {
-          // 跳过下载目录根目录下的文件（可能是用户的其他文件）
-          final fileName = entity.path.split(Platform.pathSeparator).last;
-          skippedCount++;
-          skippedItems.add(fileName);
-          _log.debug('跳过根目录文件: $fileName', tag: 'DownloadPath');
         }
       }
 
-      // 检查旧目录是否为空，只有为空时才删除
-      bool isOldDirEmpty = true;
-      try {
-        final remainingEntities = await oldDir.list().toList();
-        isOldDirEmpty = remainingEntities.isEmpty;
-
-        if (isOldDirEmpty) {
-          try {
-            await oldDir.delete(recursive: false);
-            _log.info('已删除空的旧目录', tag: 'DownloadPath');
-          } catch (e) {
-            _log.error('删除空目录失败: $e', tag: 'DownloadPath');
-            // 不影响迁移结果
-          }
-        } else {
-          _log.info('旧目录中还有 ${remainingEntities.length} 个项目，保留目录',
-              tag: 'DownloadPath');
+      await for (final entry in oldDir.list(followLinks: false)) {
+        final name = p.basename(entry.path);
+        if (entry is Directory &&
+            name != 'subtitle_library' &&
+            LocalWorkMetadataService.parseWorkIdFromName(name) != null) {
+          await copyDirectory(entry, Directory(p.join(destination, name)));
         }
-      } catch (e) {
-        _log.error('检查旧目录是否为空时出错: $e', tag: 'DownloadPath');
       }
-
-      String resultMessage = '迁移完成: $workFolderCount 个作品文件夹, $fileCount 个文件';
+      final oldLibrary = Directory(p.join(oldDir.path, 'subtitle_library'));
+      if (await FileSystemEntity.isLink(oldLibrary.path)) {
+        throw FileSystemException('原字幕库是链接，无法确认目录归属', oldLibrary.path);
+      }
       if (await oldLibrary.exists()) {
-        resultMessage += '\n字幕库已复制并校验，原字幕库保留用于恢复';
+        await SubtitleLibraryService.withStorage((storage) =>
+            storage.copyTo(p.join(destination, 'subtitle_library')));
+        libraryCopied = true;
       }
-      if (skippedCount > 0) {
-        resultMessage += '\n跳过 $skippedCount 个非下载项目（已保留）';
-        if (skippedItems.length <= 5) {
-          resultMessage += ': ${skippedItems.join(", ")}';
+      if (previous != getCustomPath() || !await oldDir.exists()) {
+        throw StateError('原下载目录已改变');
+      }
+      saving = true;
+      await StorageService.savePath(_customPathKey, preference);
+    } catch (e, stack) {
+      _log.error('下载目录迁移失败: $e\n$stack', tag: 'DownloadPath');
+      // 保存失败时磁盘上的最终偏好可能未知，保留两份。复制阶段只清理本次新建项。
+      if (!saving) {
+        for (final entry in <FileSystemEntity>[
+          ...copied.map((item) => item.target),
+          ...created.reversed,
+        ]) {
+          try {
+            await entry.delete();
+          } on FileSystemException catch (error) {
+            _log.error('保留未清理副本: $error', tag: 'DownloadPath');
+          }
         }
       }
-      if (errorCount > 0) {
-        resultMessage += '\n$errorCount 个错误';
-      }
-      if (!isOldDirEmpty) {
-        resultMessage += '\n原目录保留（包含其他文件）';
-      }
-
-      return MigrationResult(
-        success: true,
-        message: resultMessage,
-        fileCount: fileCount,
-        errorCount: errorCount,
-        subtitleLibraryRetained: await oldLibrary.exists(),
-      );
-    } catch (e) {
       return MigrationResult(
         success: false,
-        message: '迁移失败: $e',
+        message: '迁移失败，原件已保留: $e',
+        errorCount: 1,
         error: e,
       );
     }
+
+    // 已切换的目录始终有完整副本。新写入或变化的文件留在原处。
+    var errors = 0;
+    for (final item in copied) {
+      try {
+        final stat = await item.source.stat();
+        if (stat.modified != item.stat.modified || stat.size != item.stat.size ||
+            await item.target.length() != stat.size) {
+          errors++;
+          continue;
+        }
+        await item.source.delete();
+      } on FileSystemException catch (e) {
+        _log.error('原下载文件未清理: $e', tag: 'DownloadPath');
+        errors++;
+      }
+    }
+    for (final dir in sourceDirs.reversed) {
+      try {
+        await dir.delete();
+      } on FileSystemException catch (e) {
+        _log.error('原目录已保留: $e', tag: 'DownloadPath');
+        errors++;
+      }
+    }
+    return MigrationResult(
+      success: true,
+      message: '迁移完成: ${copied.length} 个文件，$errors 个清理错误',
+      fileCount: copied.length,
+      errorCount: errors,
+      subtitleLibraryRetained: libraryCopied,
+    );
   }
 
   /// 检查平台是否支持自定义路径
