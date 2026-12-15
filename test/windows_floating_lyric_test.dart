@@ -87,6 +87,21 @@ void main() {
       expect(pluginSource, contains('"onTouchEnabledChanged"'));
       expect(pluginSource, contains('"onClose"'));
 
+      // Regression guard: ReleaseCapture() synchronously dispatches
+      // WM_CAPTURECHANGED, so WM_LBUTTONUP must snapshot pressed_button_ first.
+      final lbuttonUpIdx = pluginSource.indexOf('case WM_LBUTTONUP:');
+      final snapshotIdx = pluginSource.indexOf(
+        'const HitTarget pressed = pressed_button_;',
+        lbuttonUpIdx,
+      );
+      final releaseCaptureIdx = pluginSource.indexOf(
+        'ReleaseCapture();',
+        lbuttonUpIdx,
+      );
+      expect(lbuttonUpIdx, isNonNegative);
+      expect(snapshotIdx, greaterThan(lbuttonUpIdx));
+      expect(releaseCaptureIdx, greaterThan(snapshotIdx));
+
       // Tied to main FlutterWindow lifecycle so overlay exits cleanly with main app.
       expect(windowHeaderSource, contains('floating_lyric_plugin_'));
       expect(windowSource, contains('#include "floating_lyric_plugin.h"'));

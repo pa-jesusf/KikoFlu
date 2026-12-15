@@ -684,7 +684,7 @@ class FloatingLyricWindow {
       if (touch_enabled_ && is_hovered_) {
         ComPtr<ID2D1SolidColorBrush> border_brush;
         if (SUCCEEDED(render_target_->CreateSolidColorBrush(
-                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.35f),
+                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f),
                 border_brush.GetAddressOf()))) {
           render_target_->DrawRoundedRectangle(card_rr, border_brush.Get(),
                                                1.0f);
@@ -733,23 +733,28 @@ class FloatingLyricWindow {
         ComPtr<ID2D1SolidColorBrush> pill_bg_brush;
         ComPtr<ID2D1SolidColorBrush> pill_border_brush;
         ComPtr<ID2D1SolidColorBrush> icon_brush;
+        ComPtr<ID2D1SolidColorBrush> active_icon_brush;
         if (SUCCEEDED(render_target_->CreateSolidColorBrush(
-                D2D1::ColorF(0.09f, 0.09f, 0.11f, 0.86f),
+                D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.36f),
                 pill_bg_brush.GetAddressOf())) &&
             SUCCEEDED(render_target_->CreateSolidColorBrush(
-                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f),
+                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f),
                 pill_border_brush.GetAddressOf())) &&
             SUCCEEDED(render_target_->CreateSolidColorBrush(
-                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.94f),
-                icon_brush.GetAddressOf()))) {
+                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.62f),
+                icon_brush.GetAddressOf())) &&
+            SUCCEEDED(render_target_->CreateSolidColorBrush(
+                D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.88f),
+                active_icon_brush.GetAddressOf()))) {
           render_target_->FillRoundedRectangle(pill_rr, pill_bg_brush.Get());
           render_target_->DrawRoundedRectangle(pill_rr, pill_border_brush.Get(),
                                                1.0f);
 
-          if (hovered_button_ == HitTarget::kLockButton) {
+          const bool lock_hovered = hovered_button_ == HitTarget::kLockButton;
+          if (lock_hovered) {
             ComPtr<ID2D1SolidColorBrush> hover_brush;
             if (SUCCEEDED(render_target_->CreateSolidColorBrush(
-                    D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f),
+                    D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.18f),
                     hover_brush.GetAddressOf()))) {
               const float cx =
                   (lock_button_rect_dip_.left + lock_button_rect_dip_.right) *
@@ -764,13 +769,16 @@ class FloatingLyricWindow {
                   hover_brush.Get());
             }
           }
-          DrawLockIcon(render_target_.Get(), lock_button_rect_dip_,
-                       icon_brush.Get(), pill_bg_brush.Get());
+          DrawLockIcon(
+              render_target_.Get(), lock_button_rect_dip_,
+              lock_hovered ? active_icon_brush.Get() : icon_brush.Get(),
+              pill_bg_brush.Get());
 
-          if (hovered_button_ == HitTarget::kCloseButton) {
+          const bool close_hovered = hovered_button_ == HitTarget::kCloseButton;
+          if (close_hovered) {
             ComPtr<ID2D1SolidColorBrush> close_hover_brush;
             if (SUCCEEDED(render_target_->CreateSolidColorBrush(
-                    D2D1::ColorF(0.91f, 0.07f, 0.14f, 0.82f),
+                    D2D1::ColorF(0.91f, 0.07f, 0.14f, 0.48f),
                     close_hover_brush.GetAddressOf()))) {
               const float cx =
                   (close_button_rect_dip_.left + close_button_rect_dip_.right) *
@@ -785,8 +793,9 @@ class FloatingLyricWindow {
                   close_hover_brush.Get());
             }
           }
-          DrawCloseIcon(render_target_.Get(), close_button_rect_dip_,
-                        icon_brush.Get());
+          DrawCloseIcon(
+              render_target_.Get(), close_button_rect_dip_,
+              close_hovered ? active_icon_brush.Get() : icon_brush.Get());
         }
       }
 
@@ -895,7 +904,7 @@ class FloatingLyricWindow {
       }
 
       case WM_MOUSELEAVE:
-        if (!is_dragging_ &&
+        if (!is_dragging_ && pressed_button_ == HitTarget::kNone &&
             (is_hovered_ || hovered_button_ != HitTarget::kNone)) {
           is_hovered_ = false;
           hovered_button_ = HitTarget::kNone;
@@ -929,12 +938,19 @@ class FloatingLyricWindow {
       }
 
       case WM_LBUTTONUP: {
+        // Snapshot drag/button state BEFORE ReleaseCapture(), because
+        // ReleaseCapture() synchronously dispatches WM_CAPTURECHANGED and
+        // resets is_dragging_ and pressed_button_.
+        const bool was_dragging = is_dragging_;
+        const HitTarget pressed = pressed_button_;
+        is_dragging_ = false;
+        pressed_button_ = HitTarget::kNone;
+
         if (GetCapture() == hwnd) {
           ReleaseCapture();
         }
 
-        if (is_dragging_) {
-          is_dragging_ = false;
+        if (was_dragging) {
           const UINT current_dpi = GetMonitorDpiForWindowSafe(hwnd);
           if (current_dpi != dpi_) {
             dpi_ = current_dpi;
@@ -943,10 +959,7 @@ class FloatingLyricWindow {
           return 0;
         }
 
-        if (pressed_button_ != HitTarget::kNone) {
-          const HitTarget pressed = pressed_button_;
-          pressed_button_ = HitTarget::kNone;
-
+        if (pressed != HitTarget::kNone) {
           const float scale =
               static_cast<float>(dpi_) / static_cast<float>(kDefaultDpi);
           const float x_dip = static_cast<float>(GET_X_LPARAM(lparam)) / scale;
@@ -965,6 +978,13 @@ class FloatingLyricWindow {
                 on_closed_by_user_();
               }
             }
+          } else {
+            hovered_button_ = released;
+            if (!RectContains(card_rect_dip_, x_dip, y_dip) &&
+                !RectContains(toolbar_rect_dip_, x_dip, y_dip)) {
+              is_hovered_ = false;
+            }
+            Render();
           }
         }
         return 0;
