@@ -14,7 +14,10 @@ void main() {
       'lib/src/screens/settings_screen.dart',
     ).readAsStringSync();
 
-    expect(serviceSource, contains('Platform.isWindows || Platform.isLinux'));
+    expect(
+      serviceSource,
+      contains('bool get _usesDesktopMultiWindow => Platform.isLinux;'),
+    );
     expect(serviceSource, contains('Platform.isLinux ||'));
     expect(providerSource, contains('Platform.isLinux ||'));
     expect(

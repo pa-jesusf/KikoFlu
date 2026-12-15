@@ -108,7 +108,7 @@ class FloatingLyricService {
     return _instance!;
   }
 
-  bool get _usesDesktopMultiWindow => Platform.isWindows || Platform.isLinux;
+  bool get _usesDesktopMultiWindow => Platform.isLinux;
 
   /// 检查是否支持悬浮窗
   bool get isSupported =>
@@ -170,9 +170,6 @@ class FloatingLyricService {
         _windowId = controller.windowId;
         // Linux configures its transparent GTK surface inside the secondary
         // engine before showing it, avoiding an opaque startup flash.
-        if (Platform.isWindows) {
-          await controller.show();
-        }
         return true;
       } catch (e) {
         _log.captureOutput('[FloatingLyric] Desktop显示悬浮窗失败: $e');
@@ -187,6 +184,9 @@ class FloatingLyricService {
       }
       final result = await _platform.invokeMethod('show', args);
       final shown = result == true;
+      if (shown) {
+        _lastText = text;
+      }
       _log.info(
         '悬浮窗启动结果: $shown',
         tag: Platform.isIOS ? 'FloatingLyric.iOS' : 'FloatingLyric',
@@ -217,11 +217,7 @@ class FloatingLyricService {
           _log.captureOutput('[FloatingLyric] Desktop隐藏悬浮窗失败: $e');
         }
         // Linux close is a hide operation; keep the controller so a later
-        // enable can show the same secondary engine. Windows still destroys
-        // the secondary window and must clear its id.
-        if (Platform.isWindows) {
-          _windowId = null;
-        }
+        // enable can show the same secondary engine.
         _lastText = null;
         return true;
       }
@@ -230,6 +226,7 @@ class FloatingLyricService {
 
     try {
       final result = await _platform.invokeMethod('hide');
+      _lastText = null;
       _log.captureOutput('[FloatingLyric] 隐藏悬浮窗');
       return result == true;
     } catch (e) {
@@ -403,7 +400,9 @@ class FloatingLyricService {
       }
     }
 
-    if (!Platform.isAndroid && !Platform.isMacOS) return true;
+    if (!Platform.isAndroid && !Platform.isWindows && !Platform.isMacOS) {
+      return true;
+    }
     try {
       final result = await _platform.invokeMethod('setTouchEnabled', {
         'enabled': enabled,

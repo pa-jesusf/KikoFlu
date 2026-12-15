@@ -7,6 +7,7 @@
 
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
+#include "floating_lyric_plugin.h"
 #include "flutter/generated_plugin_registrant.h"
 #include <desktop_multi_window/desktop_multi_window_plugin.h>
 
@@ -73,6 +74,9 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
 
+  floating_lyric_plugin_ = std::make_unique<FloatingLyricPlugin>(
+      flutter_controller_->engine()->messenger());
+
   const flutter::MethodChannel<> system_proxy_channel(
       flutter_controller_->engine()->messenger(),
       "com.meteor.kikoeruflutter/system_proxy",
@@ -108,6 +112,10 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (floating_lyric_plugin_) {
+    floating_lyric_plugin_->Shutdown();
+    floating_lyric_plugin_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
