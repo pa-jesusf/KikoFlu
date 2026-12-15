@@ -56,11 +56,18 @@ class FloatingLyricTouchEnabledNotifier extends StateNotifier<bool> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(_key) ?? true;
+    final loaded = prefs.getBool(_key) ?? true;
+    state = loaded;
+    if (Platform.isAndroid ||
+        Platform.isWindows ||
+        Platform.isLinux ||
+        Platform.isMacOS) {
+      await FloatingLyricService.instance.setTouchEnabled(loaded);
+    }
   }
 
   void _listenToNativeChanges() {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !Platform.isWindows) return;
 
     _touchEnabledSubscription = FloatingLyricService
         .instance.onTouchEnabledChanged
@@ -257,8 +264,8 @@ class FloatingLyricEnabledNotifier extends StateNotifier<bool> {
       return false;
     }
 
-    // Windows 平台需要给予窗口一点初始化时间，避免立即发送消息导致 CHANNEL_UNREGISTERED
-    if (Platform.isWindows || Platform.isLinux) {
+    // Linux 平台需要给予子窗口一点初始化时间，避免立即发送消息导致 CHANNEL_UNREGISTERED
+    if (Platform.isLinux) {
       await Future.delayed(const Duration(milliseconds: 500));
     }
 

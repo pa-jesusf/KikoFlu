@@ -140,6 +140,50 @@ class _PlayerControlsWidgetState extends ConsumerState<PlayerControlsWidget> {
               return _buildMenuItemForButton(
                   context, ref, buttonType, setState);
             }),
+            if (isDesktop)
+              Consumer(
+                builder: (context, ref, child) {
+                  final isFloatingLyricEnabled =
+                      ref.watch(floatingLyricEnabledProvider);
+                  if (!isFloatingLyricEnabled) {
+                    return const SizedBox.shrink();
+                  }
+                  final touchEnabled =
+                      ref.watch(floatingLyricTouchEnabledProvider);
+                  final l10n = S.of(context);
+                  return ListTile(
+                    leading: Icon(
+                      touchEnabled ? Icons.lock_open : Icons.lock,
+                      color: !touchEnabled
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                    title: Text(l10n.floatingLyricClickThrough),
+                    subtitle: Text(
+                      touchEnabled
+                          ? l10n.floatingLyricClickThroughDisabled
+                          : l10n.floatingLyricClickThroughEnabled,
+                    ),
+                    trailing: Transform.scale(
+                      scale: 0.8,
+                      alignment: Alignment.centerRight,
+                      child: Switch(
+                        value: !touchEnabled,
+                        onChanged: (clickThroughEnabled) {
+                          ref
+                              .read(floatingLyricTouchEnabledProvider.notifier)
+                              .setEnabled(!clickThroughEnabled);
+                        },
+                      ),
+                    ),
+                    onTap: () {
+                      ref
+                          .read(floatingLyricTouchEnabledProvider.notifier)
+                          .setEnabled(!touchEnabled);
+                    },
+                  );
+                },
+              ),
           ],
         ),
       ),
