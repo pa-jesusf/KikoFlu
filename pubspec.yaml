@@ -96,6 +96,7 @@ dependencies:
   ffi: ^2.1.4
   real_liquid_glass:
     path: third_party/real_liquid_glass
+  flutter_inappwebview: ^6.1.5
 
 dev_dependencies:
   flutter_test:

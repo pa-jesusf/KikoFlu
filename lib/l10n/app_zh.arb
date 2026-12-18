@@ -1336,5 +1336,17 @@
   "backupImportConfirmTitle": "导入备份",
   "backupImportConfirmMessage": "导入将用备份文件覆盖本机的本地标记、评分和播放列表条目，是否继续？",
   "backupImportDone": "导入完成：{marks} 个 ASMR One 标记、{jasmr} 个 Japanese ASMR 标记、{playlists} 条播放列表条目",
-  "backupImportInvalid": "备份文件无效或已损坏"
+  "backupImportInvalid": "备份文件无效或已损坏",
+  "jasmrVerify": "Japanese ASMR 站点验证",
+  "jasmrVerifySubtitle": "通过一次 Cloudflare 人机验证，之后搜索和详情不再 403",
+  "jasmrVerifyOpen": "打开验证页面",
+  "jasmrVerifyPassed": "验证通过，已保存站点会话",
+  "jasmrVerifyNotPassed": "页面已加载，但尚未检测到验证通过的 Cookie，请等页面跳转完成后返回本页，或继续等待。",
+  "jasmrVerifyManual": "手动填写 Cookie",
+  "jasmrVerifyCookieHint": "Cookie（需包含 cf_clearance=...）",
+  "jasmrVerifyUaHint": "User-Agent（可选，默认 Chrome 桌面端）",
+  "jasmrVerifySavedAt": "当前会话保存于：{time}",
+  "jasmrVerifyNoSession": "尚未保存站点会话",
+  "jasmrVerifyClear": "清除已保存会话",
+  "jasmrVerifyNeedCookie": "请先填写包含 cf_clearance 的 Cookie"
 }

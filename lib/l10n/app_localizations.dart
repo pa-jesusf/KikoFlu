@@ -7085,6 +7085,78 @@ abstract class S {
   /// In en, this message translates to:
   /// **'The backup file is invalid or corrupted'**
   String get backupImportInvalid;
+
+  /// No description provided for @jasmrVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Japanese ASMR site verification'**
+  String get jasmrVerify;
+
+  /// No description provided for @jasmrVerifySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass Cloudflare verification once so search and details stop returning 403'**
+  String get jasmrVerifySubtitle;
+
+  /// No description provided for @jasmrVerifyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open verification page'**
+  String get jasmrVerifyOpen;
+
+  /// No description provided for @jasmrVerifyPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified. Site session saved.'**
+  String get jasmrVerifyPassed;
+
+  /// No description provided for @jasmrVerifyNotPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Page loaded, but no cleared cookie detected yet. Wait for the page redirect to finish, or wait a moment.'**
+  String get jasmrVerifyNotPassed;
+
+  /// No description provided for @jasmrVerifyManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter cookie manually'**
+  String get jasmrVerifyManual;
+
+  /// No description provided for @jasmrVerifyCookieHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cookie (must contain cf_clearance=...)'**
+  String get jasmrVerifyCookieHint;
+
+  /// No description provided for @jasmrVerifyUaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'User-Agent (optional, defaults to desktop Chrome)'**
+  String get jasmrVerifyUaHint;
+
+  /// No description provided for @jasmrVerifySavedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Session saved at: {time}'**
+  String jasmrVerifySavedAt(String time);
+
+  /// No description provided for @jasmrVerifyNoSession.
+  ///
+  /// In en, this message translates to:
+  /// **'No site session saved yet'**
+  String get jasmrVerifyNoSession;
+
+  /// No description provided for @jasmrVerifyClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear saved session'**
+  String get jasmrVerifyClear;
+
+  /// No description provided for @jasmrVerifyNeedCookie.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a cookie that contains cf_clearance first'**
+  String get jasmrVerifyNeedCookie;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

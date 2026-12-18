@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/jasmr_work.dart';
+import '../services/jasmr_api_service.dart';
+import '../services/jasmr_session.dart';
+import '../screens/jasmr_verify_screen.dart';
 import '../../l10n/app_localizations.dart';
 import 'jasmr_work_card.dart';
 
@@ -177,6 +180,21 @@ class JasmrWorksListView extends StatelessWidget {
             icon: const Icon(Icons.refresh),
             label: Text(s.retry),
           ),
+          if (message == JasmrApiService.challengeRequiredMessage) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const JasmrVerifyScreen()),
+                );
+                if (JasmrSession.hasClearance) {
+                  retry();
+                }
+              },
+              icon: const Icon(Icons.verified_user_outlined),
+              label: Text(s.jasmrVerify),
+            ),
+          ],
         ],
       ),
     );

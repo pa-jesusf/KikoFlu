@@ -7,6 +7,8 @@ import '../models/jasmr_work.dart';
 import '../providers/audio_provider.dart';
 import '../providers/jasmr_providers.dart';
 import '../services/jasmr_api_service.dart';
+import '../services/jasmr_session.dart';
+import 'jasmr_verify_screen.dart';
 import '../utils/chapter_time.dart';
 import '../utils/snackbar_util.dart';
 import '../widgets/jasmr_bookmark_manager.dart';
@@ -264,6 +266,24 @@ class _JasmrWorkDetailScreenState extends ConsumerState<JasmrWorkDetailScreen> {
                 icon: const Icon(Icons.refresh),
                 label: Text(s.retry),
               ),
+              if (detailAsync.error?.toString() ==
+                  JasmrApiService.challengeRequiredMessage) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const JasmrVerifyScreen(),
+                      ),
+                    );
+                    if (JasmrSession.hasClearance && mounted) {
+                      ref.invalidate(jasmrDetailProvider(widget.workId));
+                    }
+                  },
+                  icon: const Icon(Icons.verified_user_outlined),
+                  label: Text(s.jasmrVerify),
+                ),
+              ],
             ],
           ),
         ),
@@ -291,7 +311,7 @@ class _JasmrWorkDetailScreenState extends ConsumerState<JasmrWorkDetailScreen> {
                     constraints: const BoxConstraints(maxHeight: 320),
                     child: CachedNetworkImage(
                       imageUrl: work.coverUrl!,
-                      httpHeaders: JasmrApiService.mediaHeaders,
+                      httpHeaders: JasmrApiService.headersForUrl(work.coverUrl),
                       fit: BoxFit.contain,
                       width: double.infinity,
                       placeholder: (context, url) => const SizedBox(

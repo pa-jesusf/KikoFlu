@@ -5,6 +5,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../models/jasmr_work.dart';
+import 'jasmr_session.dart';
 
 class JasmrApiException implements Exception {
   final String message;
@@ -106,13 +107,26 @@ class JasmrApiService {
     return fetchPageUrl(fallback);
   }
 
-  /// 直接抓取一个列表页（首页、搜索页或分页链接）。
+  /// 判断响应体是否是 Cloudflare 的人机验证/挑战页。
+  static bool _isChallengeBody(String body) {
+    return body.contains('Just a moment') ||
+        body.contains('cf-browser-verification') ||
+        body.contains('cf-challenge') ||
+        body.contains('challenge-platform') ||
+        body.contains('cf-turnstile') ||
+        body.contains('Checking if the site connection is secure');
+  }
+
+  static const String challengeRequiredMessage =
+      'Japanese ASMR 需要先通过站点人机验证（Cloudflare）。'
+      '请到「设置 → Japanese ASMR 站点验证」完成一次验证后再试。';
+
+  /// 抓取一个列表页（首页、搜索页或分页链接）。
   Future<JasmrPage> fetchPageUrl(String url) async {
     final response = await _getHtml(url);
     final body = _bodyAsString(response.data);
-    if (body.contains('Just a moment') ||
-        body.contains('cf-browser-verification')) {
-      throw const JasmrApiException('Japanese ASMR 暂时触发了站点验证，请稍后再试。');
+    if (_isChallengeBody(body)) {
+      throw const JasmrApiException(challengeRequiredMessage, statusCode: 403);
     }
     return _parseListing(body);
   }
@@ -124,6 +138,9 @@ class JasmrApiService {
 
     final response = await _getHtml(pageUrl);
     final body = _bodyAsString(response.data);
+    if (_isChallengeBody(body)) {
+      throw const JasmrApiException(challengeRequiredMessage, statusCode: 403);
+    }
     final doc = html_parser.parse(body);
 
     final h1Title = _cleanText(doc.querySelector('h1.page-title')?.text);
@@ -222,8 +239,22 @@ class JasmrApiService {
   }
 
   Future<Response<String>> _getHtml(String url) async {
-    final response = await _dio.get<String>(url);
+    await JasmrSession.ensureLoaded();
+    final response = await _dio.get<String>(
+      url,
+      options: Options(
+        headers: JasmrSession.siteHeaders.isEmpty
+            ? null
+            : Map<String, dynamic>.from(JasmrSession.siteHeaders),
+      ),
+    );
     final status = response.statusCode ?? 0;
+    if (status == 403 || status == 503) {
+      final body = _bodyAsString(response.data);
+      if (_isChallengeBody(body) || status == 403 || status == 503) {
+        throw JasmrApiException(challengeRequiredMessage, statusCode: status);
+      }
+    }
     if (status < 200 || status >= 400) {
       throw JasmrApiException(
         'Japanese ASMR 站点请求失败（HTTP $status）',
@@ -231,6 +262,21 @@ class JasmrApiService {
       );
     }
     return response;
+  }
+
+  /// 封面图等媒体请求的请求头：站内图片带上 Cloudflare 会话 Cookie。
+  static Map<String, String> headersForUrl(String? url) {
+    if (!JasmrSession.isSiteHost(url)) return mediaHeaders;
+    final headers = Map<String, String>.from(mediaHeaders);
+    final cookie = JasmrSession.siteHeaders['Cookie'];
+    if (cookie != null && cookie.isNotEmpty) {
+      headers['Cookie'] = cookie;
+    }
+    final ua = JasmrSession.siteHeaders['User-Agent'];
+    if (ua != null && ua.isNotEmpty) {
+      headers['User-Agent'] = ua;
+    }
+    return headers;
   }
 
   String _bodyAsString(dynamic data) {

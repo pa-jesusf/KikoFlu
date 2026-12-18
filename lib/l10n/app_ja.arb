@@ -1267,5 +1267,17 @@
   "backupImportConfirmTitle": "バックアップを読み込む",
   "backupImportConfirmMessage": "読み込むと、この端末のローカルマーク・評価・プレイリスト項目が上書きされます。続けますか？",
   "backupImportDone": "読み込み完了：ASMR One マーク {marks} 件、Japanese ASMR マーク {jasmr} 件、プレイリスト項目 {playlists} 件",
-  "backupImportInvalid": "バックアップファイルが無効または破損しています"
+  "backupImportInvalid": "バックアップファイルが無効または破損しています",
+  "jasmrVerify": "Japanese ASMR サイト認証",
+  "jasmrVerifySubtitle": "Cloudflare 認証を一度通せば、検索や詳細の 403 を防げます",
+  "jasmrVerifyOpen": "認証ページを開く",
+  "jasmrVerifyPassed": "認証成功。サイトセッションを保存しました。",
+  "jasmrVerifyNotPassed": "ページは読み込まれましたが、認証済み Cookie はまだ検出されません。リダイレクト完了まで待ってください。",
+  "jasmrVerifyManual": "Cookie を手動入力",
+  "jasmrVerifyCookieHint": "Cookie（cf_clearance=... を含む）",
+  "jasmrVerifyUaHint": "User-Agent（任意、既定はデスクトップ Chrome）",
+  "jasmrVerifySavedAt": "セッション保存日時：{time}",
+  "jasmrVerifyNoSession": "サイトセッションは未保存です",
+  "jasmrVerifyClear": "保存したセッションを削除",
+  "jasmrVerifyNeedCookie": "cf_clearance を含む Cookie を入力してください"
 }

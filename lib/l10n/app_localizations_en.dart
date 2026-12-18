@@ -3989,4 +3989,46 @@ class SEn extends S {
 
   @override
   String get backupImportInvalid => 'The backup file is invalid or corrupted';
+
+  @override
+  String get jasmrVerify => 'Japanese ASMR site verification';
+
+  @override
+  String get jasmrVerifySubtitle =>
+      'Pass Cloudflare verification once so search and details stop returning 403';
+
+  @override
+  String get jasmrVerifyOpen => 'Open verification page';
+
+  @override
+  String get jasmrVerifyPassed => 'Verified. Site session saved.';
+
+  @override
+  String get jasmrVerifyNotPassed =>
+      'Page loaded, but no cleared cookie detected yet. Wait for the page redirect to finish, or wait a moment.';
+
+  @override
+  String get jasmrVerifyManual => 'Enter cookie manually';
+
+  @override
+  String get jasmrVerifyCookieHint => 'Cookie (must contain cf_clearance=...)';
+
+  @override
+  String get jasmrVerifyUaHint =>
+      'User-Agent (optional, defaults to desktop Chrome)';
+
+  @override
+  String jasmrVerifySavedAt(String time) {
+    return 'Session saved at: $time';
+  }
+
+  @override
+  String get jasmrVerifyNoSession => 'No site session saved yet';
+
+  @override
+  String get jasmrVerifyClear => 'Clear saved session';
+
+  @override
+  String get jasmrVerifyNeedCookie =>
+      'Enter a cookie that contains cf_clearance first';
 }

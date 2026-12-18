@@ -394,7 +394,7 @@ class _UnifiedWorkCard extends ConsumerWidget {
     } else if ((hit.jasmr?.coverUrl ?? '').isNotEmpty) {
       cover = CachedNetworkImage(
         imageUrl: hit.jasmr!.coverUrl!,
-        httpHeaders: JasmrApiService.mediaHeaders,
+        httpHeaders: JasmrApiService.headersForUrl(hit.jasmr!.coverUrl),
         fit: BoxFit.cover,
         errorWidget: (context, url, error) => _coverFallback(theme),
       );

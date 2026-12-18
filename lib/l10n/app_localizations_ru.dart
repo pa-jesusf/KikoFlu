@@ -4012,4 +4012,46 @@ class SRu extends S {
 
   @override
   String get backupImportInvalid => 'Файл копии недействителен или повреждён';
+
+  @override
+  String get jasmrVerify => 'Проверка сайта Japanese ASMR';
+
+  @override
+  String get jasmrVerifySubtitle =>
+      'Пройдите проверку Cloudflare один раз, чтобы поиск и страницы работ не возвращали 403';
+
+  @override
+  String get jasmrVerifyOpen => 'Открыть страницу проверки';
+
+  @override
+  String get jasmrVerifyPassed => 'Проверка пройдена. Сессия сайта сохранена.';
+
+  @override
+  String get jasmrVerifyNotPassed =>
+      'Страница загружена, но Cookie подтверждения пока не найдено. Дождитесь завершения перехода.';
+
+  @override
+  String get jasmrVerifyManual => 'Ввести Cookie вручную';
+
+  @override
+  String get jasmrVerifyCookieHint =>
+      'Cookie (должен содержать cf_clearance=...)';
+
+  @override
+  String get jasmrVerifyUaHint =>
+      'User-Agent (необязательно, по умолчанию Chrome для ПК)';
+
+  @override
+  String jasmrVerifySavedAt(String time) {
+    return 'Сессия сохранена: $time';
+  }
+
+  @override
+  String get jasmrVerifyNoSession => 'Сессия сайта ещё не сохранена';
+
+  @override
+  String get jasmrVerifyClear => 'Очистить сохранённую сессию';
+
+  @override
+  String get jasmrVerifyNeedCookie => 'Сначала введите Cookie с cf_clearance';
 }

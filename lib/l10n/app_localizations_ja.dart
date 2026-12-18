@@ -3878,4 +3878,43 @@ class SJa extends S {
 
   @override
   String get backupImportInvalid => 'バックアップファイルが無効または破損しています';
+
+  @override
+  String get jasmrVerify => 'Japanese ASMR サイト認証';
+
+  @override
+  String get jasmrVerifySubtitle => 'Cloudflare 認証を一度通せば、検索や詳細の 403 を防げます';
+
+  @override
+  String get jasmrVerifyOpen => '認証ページを開く';
+
+  @override
+  String get jasmrVerifyPassed => '認証成功。サイトセッションを保存しました。';
+
+  @override
+  String get jasmrVerifyNotPassed =>
+      'ページは読み込まれましたが、認証済み Cookie はまだ検出されません。リダイレクト完了まで待ってください。';
+
+  @override
+  String get jasmrVerifyManual => 'Cookie を手動入力';
+
+  @override
+  String get jasmrVerifyCookieHint => 'Cookie（cf_clearance=... を含む）';
+
+  @override
+  String get jasmrVerifyUaHint => 'User-Agent（任意、既定はデスクトップ Chrome）';
+
+  @override
+  String jasmrVerifySavedAt(String time) {
+    return 'セッション保存日時：$time';
+  }
+
+  @override
+  String get jasmrVerifyNoSession => 'サイトセッションは未保存です';
+
+  @override
+  String get jasmrVerifyClear => '保存したセッションを削除';
+
+  @override
+  String get jasmrVerifyNeedCookie => 'cf_clearance を含む Cookie を入力してください';
 }

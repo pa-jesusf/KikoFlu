@@ -163,7 +163,7 @@ class JasmrWorkCard extends ConsumerWidget {
             ? placeholder
             : CachedNetworkImage(
                 imageUrl: coverUrl,
-                httpHeaders: JasmrApiService.mediaHeaders,
+                httpHeaders: JasmrApiService.headersForUrl(coverUrl),
                 fit: BoxFit.cover,
                 placeholder: (context, url) => placeholder,
                 errorWidget: (context, url, error) => placeholder,

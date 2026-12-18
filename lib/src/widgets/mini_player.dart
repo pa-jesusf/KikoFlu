@@ -602,7 +602,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                             JasmrApiService.needsMediaHeaders(
                               workCoverUrl ?? track.artworkUrl,
                             )
-                            ? JasmrApiService.mediaHeaders
+                            ? JasmrApiService.headersForUrl(workCoverUrl ?? track.artworkUrl)
                             : null,
                         cacheKey: track.workId != null
                             ? 'work_cover_${track.workId}'

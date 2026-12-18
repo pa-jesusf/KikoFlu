@@ -89,7 +89,7 @@ class PlayerCoverWidget extends StatelessWidget {
                                     JasmrApiService.needsMediaHeaders(
                                       workCoverUrl ?? track.artworkUrl,
                                     )
-                                    ? JasmrApiService.mediaHeaders
+                                    ? JasmrApiService.headersForUrl(workCoverUrl ?? track.artworkUrl)
                                     : null,
                                 // 使用workId作为cacheKey，与作品详情页保持一致，避免token变化导致重新下载
                                 cacheKey: track.workId != null

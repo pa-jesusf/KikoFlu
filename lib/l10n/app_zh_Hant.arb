@@ -1267,5 +1267,17 @@
   "backupImportConfirmTitle": "匯入備份",
   "backupImportConfirmMessage": "匯入將用備份檔案覆蓋本機的本地標記、評分和播放清單項目，是否繼續？",
   "backupImportDone": "匯入完成：{marks} 個 ASMR One 標記、{jasmr} 個 Japanese ASMR 標記、{playlists} 條播放清單項目",
-  "backupImportInvalid": "備份檔案無效或已損毀"
+  "backupImportInvalid": "備份檔案無效或已損毀",
+  "jasmrVerify": "Japanese ASMR 站點驗證",
+  "jasmrVerifySubtitle": "通過一次 Cloudflare 人機驗證，之後搜尋和詳情不再 403",
+  "jasmrVerifyOpen": "開啟驗證頁面",
+  "jasmrVerifyPassed": "驗證通過，已儲存站點工作階段",
+  "jasmrVerifyNotPassed": "頁面已載入，但尚未偵測到驗證通過的 Cookie，請等頁面跳轉完成後返回本頁，或繼續等待。",
+  "jasmrVerifyManual": "手動填寫 Cookie",
+  "jasmrVerifyCookieHint": "Cookie（需包含 cf_clearance=...）",
+  "jasmrVerifyUaHint": "User-Agent（選填，預設 Chrome 桌面端）",
+  "jasmrVerifySavedAt": "目前工作階段儲存於：{time}",
+  "jasmrVerifyNoSession": "尚未儲存站點工作階段",
+  "jasmrVerifyClear": "清除已儲存工作階段",
+  "jasmrVerifyNeedCookie": "請先填寫包含 cf_clearance 的 Cookie"
 }

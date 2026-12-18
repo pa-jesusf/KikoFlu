@@ -1605,5 +1605,18 @@
   "@backupStats": {"placeholders": {"marks": {"type": "int"}, "jasmr": {"type": "int"}, "playlists": {"type": "int"}}},
   "@backupExportedTo": {"placeholders": {"path": {"type": "String"}}},
   "@backupFailed": {"placeholders": {"error": {"type": "String"}}},
-  "@backupImportDone": {"placeholders": {"marks": {"type": "int"}, "jasmr": {"type": "int"}, "playlists": {"type": "int"}}}
+  "@backupImportDone": {"placeholders": {"marks": {"type": "int"}, "jasmr": {"type": "int"}, "playlists": {"type": "int"}}},
+  "jasmrVerify": "Japanese ASMR site verification",
+  "jasmrVerifySubtitle": "Pass Cloudflare verification once so search and details stop returning 403",
+  "jasmrVerifyOpen": "Open verification page",
+  "jasmrVerifyPassed": "Verified. Site session saved.",
+  "jasmrVerifyNotPassed": "Page loaded, but no cleared cookie detected yet. Wait for the page redirect to finish, or wait a moment.",
+  "jasmrVerifyManual": "Enter cookie manually",
+  "jasmrVerifyCookieHint": "Cookie (must contain cf_clearance=...)",
+  "jasmrVerifyUaHint": "User-Agent (optional, defaults to desktop Chrome)",
+  "jasmrVerifySavedAt": "Session saved at: {time}",
+  "jasmrVerifyNoSession": "No site session saved yet",
+  "jasmrVerifyClear": "Clear saved session",
+  "jasmrVerifyNeedCookie": "Enter a cookie that contains cf_clearance first",
+  "@jasmrVerifySavedAt": {"placeholders": {"time": {"type": "String"}}}
 }

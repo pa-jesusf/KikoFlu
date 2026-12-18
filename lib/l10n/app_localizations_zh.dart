@@ -3849,6 +3849,45 @@ class SZh extends S {
 
   @override
   String get backupImportInvalid => '备份文件无效或已损坏';
+
+  @override
+  String get jasmrVerify => 'Japanese ASMR 站点验证';
+
+  @override
+  String get jasmrVerifySubtitle => '通过一次 Cloudflare 人机验证，之后搜索和详情不再 403';
+
+  @override
+  String get jasmrVerifyOpen => '打开验证页面';
+
+  @override
+  String get jasmrVerifyPassed => '验证通过，已保存站点会话';
+
+  @override
+  String get jasmrVerifyNotPassed =>
+      '页面已加载，但尚未检测到验证通过的 Cookie，请等页面跳转完成后返回本页，或继续等待。';
+
+  @override
+  String get jasmrVerifyManual => '手动填写 Cookie';
+
+  @override
+  String get jasmrVerifyCookieHint => 'Cookie（需包含 cf_clearance=...）';
+
+  @override
+  String get jasmrVerifyUaHint => 'User-Agent（可选，默认 Chrome 桌面端）';
+
+  @override
+  String jasmrVerifySavedAt(String time) {
+    return '当前会话保存于：$time';
+  }
+
+  @override
+  String get jasmrVerifyNoSession => '尚未保存站点会话';
+
+  @override
+  String get jasmrVerifyClear => '清除已保存会话';
+
+  @override
+  String get jasmrVerifyNeedCookie => '请先填写包含 cf_clearance 的 Cookie';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7623,4 +7662,43 @@ class SZhHant extends SZh {
 
   @override
   String get backupImportInvalid => '備份檔案無效或已損毀';
+
+  @override
+  String get jasmrVerify => 'Japanese ASMR 站點驗證';
+
+  @override
+  String get jasmrVerifySubtitle => '通過一次 Cloudflare 人機驗證，之後搜尋和詳情不再 403';
+
+  @override
+  String get jasmrVerifyOpen => '開啟驗證頁面';
+
+  @override
+  String get jasmrVerifyPassed => '驗證通過，已儲存站點工作階段';
+
+  @override
+  String get jasmrVerifyNotPassed =>
+      '頁面已載入，但尚未偵測到驗證通過的 Cookie，請等頁面跳轉完成後返回本頁，或繼續等待。';
+
+  @override
+  String get jasmrVerifyManual => '手動填寫 Cookie';
+
+  @override
+  String get jasmrVerifyCookieHint => 'Cookie（需包含 cf_clearance=...）';
+
+  @override
+  String get jasmrVerifyUaHint => 'User-Agent（選填，預設 Chrome 桌面端）';
+
+  @override
+  String jasmrVerifySavedAt(String time) {
+    return '目前工作階段儲存於：$time';
+  }
+
+  @override
+  String get jasmrVerifyNoSession => '尚未儲存站點工作階段';
+
+  @override
+  String get jasmrVerifyClear => '清除已儲存工作階段';
+
+  @override
+  String get jasmrVerifyNeedCookie => '請先填寫包含 cf_clearance 的 Cookie';
 }

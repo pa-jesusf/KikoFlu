@@ -1267,5 +1267,17 @@
   "backupImportConfirmTitle": "Импорт копии",
   "backupImportConfirmMessage": "Импорт перезапишет локальные отметки, оценки и элементы плейлистов на этом устройстве. Продолжить?",
   "backupImportDone": "Импорт завершён: {marks} отметок ASMR One, {jasmr} отметок Japanese ASMR, {playlists} элементов плейлистов",
-  "backupImportInvalid": "Файл копии недействителен или повреждён"
+  "backupImportInvalid": "Файл копии недействителен или повреждён",
+  "jasmrVerify": "Проверка сайта Japanese ASMR",
+  "jasmrVerifySubtitle": "Пройдите проверку Cloudflare один раз, чтобы поиск и страницы работ не возвращали 403",
+  "jasmrVerifyOpen": "Открыть страницу проверки",
+  "jasmrVerifyPassed": "Проверка пройдена. Сессия сайта сохранена.",
+  "jasmrVerifyNotPassed": "Страница загружена, но Cookie подтверждения пока не найдено. Дождитесь завершения перехода.",
+  "jasmrVerifyManual": "Ввести Cookie вручную",
+  "jasmrVerifyCookieHint": "Cookie (должен содержать cf_clearance=...)",
+  "jasmrVerifyUaHint": "User-Agent (необязательно, по умолчанию Chrome для ПК)",
+  "jasmrVerifySavedAt": "Сессия сохранена: {time}",
+  "jasmrVerifyNoSession": "Сессия сайта ещё не сохранена",
+  "jasmrVerifyClear": "Очистить сохранённую сессию",
+  "jasmrVerifyNeedCookie": "Сначала введите Cookie с cf_clearance"
 }

@@ -189,7 +189,7 @@ class _MarkRow extends ConsumerWidget {
     } else if ((entry.coverUrl ?? '').isNotEmpty) {
       cover = CachedNetworkImage(
         imageUrl: entry.coverUrl!,
-        httpHeaders: JasmrApiService.mediaHeaders,
+        httpHeaders: JasmrApiService.headersForUrl(entry.coverUrl),
         width: 56,
         height: 56,
         fit: BoxFit.cover,

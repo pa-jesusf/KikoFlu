@@ -6,6 +6,7 @@ import 'dart:io';
 import 'account_management_screen.dart';
 import 'download_path_settings_screen.dart';
 import 'backup_restore_screen.dart';
+import 'jasmr_verify_screen.dart';
 import 'theme_settings_screen.dart';
 import 'ui_settings_screen.dart';
 import 'preferences_screen.dart';
@@ -396,6 +397,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (context) => const BackupRestoreScreen(),
+              ),
+            );
+          },
+        ),
+        SettingsNavigationTile(
+          icon: Icons.verified_user_outlined,
+          title: S.of(context).jasmrVerify,
+          subtitle: S.of(context).jasmrVerifySubtitle,
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => const JasmrVerifyScreen(),
               ),
             );
           },
