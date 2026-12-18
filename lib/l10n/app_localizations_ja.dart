@@ -3653,6 +3653,30 @@ class SJa extends S {
   String get cannotBeDisabled => '無効にできません';
 
   @override
+  String get myTabsOrderHint => '右側のハンドルをドラッグしてタブの順序を変更できます。各タブは自由にオン/オフできます。';
+
+  @override
+  String get marksLocalHint =>
+      'ローカルマーク：ASMR.one は同期ボタンを押した時のみ更新され、Japanese ASMR は常にローカルに保存されます。';
+
+  @override
+  String get marksEmpty => 'ローカルマークはまだありません';
+
+  @override
+  String get syncAsmrOne => 'ASMR.one を同期';
+
+  @override
+  String get lastSync => '前回の同期';
+
+  @override
+  String syncDone(Object count) {
+    return '同期完了：$count 件';
+  }
+
+  @override
+  String get syncFailed => '同期に失敗しました';
+
+  @override
   String get showPlaylists => '作成したプレイリストを表示';
 
   @override

@@ -6672,6 +6672,48 @@ abstract class S {
   /// **'Cannot be disabled'**
   String get cannotBeDisabled;
 
+  /// No description provided for @myTabsOrderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the handle on the right to change the tab order. All tabs can be switched on or off.'**
+  String get myTabsOrderHint;
+
+  /// No description provided for @marksLocalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Local marks: ASMR.one syncs only when you tap Sync; Japanese ASMR stays local.'**
+  String get marksLocalHint;
+
+  /// No description provided for @marksEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No local marks yet'**
+  String get marksEmpty;
+
+  /// No description provided for @syncAsmrOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync ASMR.one'**
+  String get syncAsmrOne;
+
+  /// No description provided for @lastSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sync'**
+  String get lastSync;
+
+  /// No description provided for @syncDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync complete, {count} works'**
+  String syncDone(Object count);
+
+  /// No description provided for @syncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncFailed;
+
   /// No description provided for @showPlaylists.
   ///
   /// In en, this message translates to:

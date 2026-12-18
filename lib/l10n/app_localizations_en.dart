@@ -3753,6 +3753,31 @@ class SEn extends S {
   String get cannotBeDisabled => 'Cannot be disabled';
 
   @override
+  String get myTabsOrderHint =>
+      'Drag the handle on the right to change the tab order. All tabs can be switched on or off.';
+
+  @override
+  String get marksLocalHint =>
+      'Local marks: ASMR.one syncs only when you tap Sync; Japanese ASMR stays local.';
+
+  @override
+  String get marksEmpty => 'No local marks yet';
+
+  @override
+  String get syncAsmrOne => 'Sync ASMR.one';
+
+  @override
+  String get lastSync => 'Last sync';
+
+  @override
+  String syncDone(Object count) {
+    return 'Sync complete, $count works';
+  }
+
+  @override
+  String get syncFailed => 'Sync failed';
+
+  @override
   String get showPlaylists => 'Show created playlists';
 
   @override

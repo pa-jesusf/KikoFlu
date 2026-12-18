@@ -5,10 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_localizations.dart';
 import '../models/search_type.dart';
 import '../providers/auth_provider.dart';
-import '../providers/content_source_provider.dart';
 import '../providers/search_history_provider.dart';
-import '../widgets/source_switch_bar.dart';
-import 'jasmr_search_view.dart';
 import '../utils/l10n_extensions.dart';
 import '../utils/server_utils.dart';
 import '../utils/snackbar_util.dart';
@@ -22,7 +19,7 @@ import '../widgets/liquid_glass_dropdown.dart';
 import '../widgets/liquid_glass_layout.dart';
 import '../widgets/search_condition_chip.dart';
 import '../widgets/confirmation_dialog.dart';
-import 'search_result_screen.dart';
+import 'unified_search_screen.dart';
 
 // 搜索条件项
 class SearchCondition {
@@ -278,15 +275,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           searchParams: searchParams,
         );
 
-    // 跳转到搜索结果页面
+    // 跳转到搜索结果页面：一次同时查 ASMR.one 与 Japanese ASMR
     if (mounted) {
+      final plainQuery = _searchConditions
+          .map((c) => c.value.trim())
+          .where((value) => value.isNotEmpty)
+          .join(' ');
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => SearchResultScreen(
+          builder: (context) => UnifiedSearchScreen(
             keyword: searchKeyword,
-            searchTypeLabel: null, // 不使用单一标签
-            searchParams: searchParams,
+            textQuery: plainQuery.isEmpty ? searchKeyword : plainQuery,
           ),
         ),
       );
@@ -298,10 +298,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SearchResultScreen(
+        builder: (context) => UnifiedSearchScreen(
           keyword: historyItem.keyword,
-          searchTypeLabel: null,
-          searchParams: historyItem.searchParams,
+          textQuery: historyItem.displayText.trim().isEmpty
+              ? historyItem.keyword
+              : historyItem.displayText,
         ),
       ),
     );
@@ -315,15 +316,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         MediaQuery.of(context).orientation == Orientation.landscape;
     final dockExtent = LiquidGlassDockScope.extentOf(context);
     final contentBottomPadding = 16 + dockExtent;
-    final contentSource = ref.watch(contentSourceProvider);
-    final isJasmr = contentSource == ContentSource.japaneseAsmr;
+    // 搜索页不再按来源切换：一次搜索同时查询 ASMR.one 与 Japanese ASMR。
+    const isJasmr = false;
     return GestureDetector(
       // 点击任何地方（包括 AppBar）都取消焦点，关闭下拉框
       onTap: () {
         FocusScope.of(context).unfocus();
       },
       child: Scaffold(
-        floatingActionButton: isJasmr ? null : const DownloadFab(),
+        floatingActionButton: const DownloadFab(),
         appBar: ScrollableAppBar(
           title: Text(S.of(context).search, style: UiTextStyles.pageTitle),
           clipBehavior: Clip.none,
@@ -359,14 +360,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         body: LiquidGlassDockMediaQuery(
           child: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: SourceSwitchBar(),
-              ),
               Expanded(
-                child: isJasmr
-                    ? JasmrSearchView(bottomPadding: contentBottomPadding)
-                    : isLandscape
+                child: isLandscape
                     ? Container(
                         color: theme.colorScheme.surface,
                         child: Row(

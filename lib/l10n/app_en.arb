@@ -1525,6 +1525,13 @@
   "myTabsDisplaySettings": "\"My\" Page Settings",
   "showOnlineMarks": "Show online marked works",
   "cannotBeDisabled": "Cannot be disabled",
+  "myTabsOrderHint": "Drag the handle on the right to change the tab order. All tabs can be switched on or off.",
+  "marksLocalHint": "Local marks: ASMR.one syncs only when you tap Sync; Japanese ASMR stays local.",
+  "marksEmpty": "No local marks yet",
+  "syncAsmrOne": "Sync ASMR.one",
+  "lastSync": "Last sync",
+  "syncDone": "Sync complete, {count} works",
+  "syncFailed": "Sync failed",
   "showPlaylists": "Show created playlists",
   "showSubtitleLibrary": "Show subtitle library management",
 

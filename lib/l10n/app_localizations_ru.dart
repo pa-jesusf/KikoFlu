@@ -3775,6 +3775,31 @@ class SRu extends S {
   String get cannotBeDisabled => 'Нельзя отключить';
 
   @override
+  String get myTabsOrderHint =>
+      'Перетащите маркер справа, чтобы изменить порядок вкладок. Любую вкладку можно включить или отключить.';
+
+  @override
+  String get marksLocalHint =>
+      'Локальные метки: ASMR.one обновляется только по кнопке синхронизации, Japanese ASMR всегда хранится локально.';
+
+  @override
+  String get marksEmpty => 'Локальных меток пока нет';
+
+  @override
+  String get syncAsmrOne => 'Синхронизировать ASMR.one';
+
+  @override
+  String get lastSync => 'Последняя синхронизация';
+
+  @override
+  String syncDone(Object count) {
+    return 'Синхронизировано: $count';
+  }
+
+  @override
+  String get syncFailed => 'Ошибка синхронизации';
+
+  @override
   String get showPlaylists => 'Показывать созданные плейлисты';
 
   @override

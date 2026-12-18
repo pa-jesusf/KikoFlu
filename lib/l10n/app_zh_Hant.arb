@@ -1194,6 +1194,13 @@
   "myTabsDisplaySettings": "「我的」介面設定",
   "showOnlineMarks": "顯示線上標記的作品",
   "cannotBeDisabled": "不可關閉",
+  "myTabsOrderHint": "拖動右側手柄可以調整標籤頁順序；所有標籤頁都可以自由開關。",
+  "marksLocalHint": "本地標記：ASMR.one 僅在你按下同步時更新，Japanese ASMR 始終留在本地。",
+  "marksEmpty": "還沒有本地標記",
+  "syncAsmrOne": "同步 ASMR.one",
+  "lastSync": "上次同步",
+  "syncDone": "同步完成，共 {count} 部",
+  "syncFailed": "同步失敗",
   "showPlaylists": "顯示建立的播放列表",
   "showSubtitleLibrary": "顯示字幕庫管理",
 

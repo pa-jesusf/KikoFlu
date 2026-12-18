@@ -1194,6 +1194,13 @@
   "myTabsDisplaySettings": "「マイ」ページ設定",
   "showOnlineMarks": "オンラインマークの作品を表示",
   "cannotBeDisabled": "無効にできません",
+  "myTabsOrderHint": "右側のハンドルをドラッグしてタブの順序を変更できます。各タブは自由にオン/オフできます。",
+  "marksLocalHint": "ローカルマーク：ASMR.one は同期ボタンを押した時のみ更新され、Japanese ASMR は常にローカルに保存されます。",
+  "marksEmpty": "ローカルマークはまだありません",
+  "syncAsmrOne": "ASMR.one を同期",
+  "lastSync": "前回の同期",
+  "syncDone": "同期完了：{count} 件",
+  "syncFailed": "同期に失敗しました",
   "showPlaylists": "作成したプレイリストを表示",
   "showSubtitleLibrary": "字幕ライブラリ管理を表示",
 

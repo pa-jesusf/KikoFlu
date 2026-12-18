@@ -6,6 +6,7 @@ import '../providers/jasmr_providers.dart';
 import '../utils/snackbar_util.dart';
 import '../../l10n/app_localizations.dart';
 import 'review_progress_dialog.dart';
+import 'add_local_to_playlist_dialog.dart';
 
 /// Japanese ASMR 的本地标记管理器：复用原软件的收藏状态 + 五星评分弹窗，
 /// 把结果写入本地 SQLite，并额外提供自定义分类编辑。
@@ -26,6 +27,14 @@ class JasmrBookmarkManager {
       currentProgress: state?.progress,
       currentRating: state?.rating,
       title: s.markWork,
+      onAddToPlaylist: () => AddLocalToPlaylistDialog.show(
+        context: context,
+        source: 'jasmr',
+        refId: work.id,
+        title: work.title,
+        coverUrl: work.coverUrl,
+        payload: work.toJsonString(),
+      ),
     );
     if (result == null || !context.mounted) return;
 

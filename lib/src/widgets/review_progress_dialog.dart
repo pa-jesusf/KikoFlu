@@ -36,6 +36,7 @@ class ReviewProgressDialog {
     bool showLoading = false,
     int? workId,
     String? workTitle,
+    Future<void> Function()? onAddToPlaylist,
   }) async {
     final filters = [
       MyReviewFilter.marked,
@@ -89,16 +90,21 @@ class ReviewProgressDialog {
                               minButtonSize: 32,
                             ),
                             const Spacer(),
-                            if (workId != null &&
-                                workTitle != null &&
-                                isOfficialServer)
+                            if (onAddToPlaylist != null ||
+                                (workId != null &&
+                                    workTitle != null &&
+                                    isOfficialServer))
                               IconButton(
                                 icon: const Icon(Icons.playlist_add),
                                 onPressed: () async {
+                                  if (onAddToPlaylist != null) {
+                                    await onAddToPlaylist();
+                                    return;
+                                  }
                                   await AddToPlaylistDialog.show(
                                     context: context,
-                                    workId: workId,
-                                    workTitle: workTitle,
+                                    workId: workId!,
+                                    workTitle: workTitle!,
                                   );
                                 },
                                 tooltip: S.of(context).addToPlaylist,
@@ -281,16 +287,21 @@ class ReviewProgressDialog {
                           minButtonSize: 28,
                         ),
                         const Spacer(),
-                        if (workId != null &&
-                            workTitle != null &&
-                            isOfficialServer)
+                        if (onAddToPlaylist != null ||
+                            (workId != null &&
+                                workTitle != null &&
+                                isOfficialServer))
                           IconButton(
                             icon: const Icon(Icons.playlist_add),
                             onPressed: () async {
+                              if (onAddToPlaylist != null) {
+                                await onAddToPlaylist();
+                                return;
+                              }
                               await AddToPlaylistDialog.show(
                                 context: context,
-                                workId: workId,
-                                workTitle: workTitle,
+                                workId: workId!,
+                                workTitle: workTitle!,
                               );
                             },
                             tooltip: S.of(context).addToPlaylist,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:equatable/equatable.dart';
 
 /// Japanese ASMR 作品里的一个时间戳章节。
@@ -138,6 +139,65 @@ class JasmrWork extends Equatable {
   final List<String> categories;
   final String? synopsis;
   final List<JasmrChapter> chapters;
+
+  /// 序列化为 JSON 字符串，供本地播放列表/标记离线还原时使用。
+  String toJsonString() => jsonEncode({
+    'id': id,
+    'postId': postId,
+    'title': title,
+    'circle': circle,
+    'cv': cv,
+    'coverUrl': coverUrl,
+    'pageUrl': pageUrl,
+    'audioUrl': audioUrl,
+    'releaseDate': releaseDate,
+    'ageRating': ageRating,
+    'tags': tags,
+    'categories': categories,
+    'synopsis': synopsis,
+    'chapters': chapters
+        .map(
+          (c) => {
+            'startMs': c.startMs,
+            'title': c.title,
+          },
+        )
+        .toList(),
+  });
+
+  static JasmrWork? fromJsonString(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      return JasmrWork(
+        id: json['id'] as String,
+        postId: json['postId'] as int?,
+        title: json['title'] as String? ?? '',
+        circle: json['circle'] as String?,
+        cv: json['cv'] as String?,
+        coverUrl: json['coverUrl'] as String?,
+        pageUrl: json['pageUrl'] as String?,
+        audioUrl: json['audioUrl'] as String?,
+        releaseDate: json['releaseDate'] as String?,
+        ageRating: json['ageRating'] as String?,
+        tags: (json['tags'] as List? ?? []).map((e) => '$e').toList(),
+        categories: (json['categories'] as List? ?? [])
+            .map((e) => '$e')
+            .toList(),
+        synopsis: json['synopsis'] as String?,
+        chapters: (json['chapters'] as List? ?? [])
+            .map(
+              (e) => JasmrChapter(
+                startMs: (e as Map)['startMs'] as int? ?? 0,
+                title: '${e['title'] ?? ''}',
+              ),
+            )
+            .toList(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   final String? progress;
   final int? rating;

@@ -6,7 +6,6 @@ import '../utils/scroll_optimization.dart';
 import '../widgets/sort_dialog.dart';
 import '../widgets/works_grid_view.dart';
 import '../widgets/virtualized_sliver_collection.dart';
-import '../utils/snackbar_util.dart';
 import '../widgets/floating_feed_toolbar.dart';
 import '../../l10n/app_localizations.dart';
 import '../widgets/download_fab.dart';
@@ -59,8 +58,12 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
   @override
   void initState() {
     super.initState();
-    // 只在首次加载时获取数据，如果已有数据则不重新加载
+    // 首页只保留「全部」列表，来源由顶部 ASMR One / Japanese ASMR 切换决定。
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(worksProvider).displayMode != DisplayMode.all) {
+        ref.read(worksProvider.notifier).setDisplayMode(DisplayMode.all);
+      }
       final worksState = ref.read(worksProvider);
       if (worksState.works.isEmpty) {
         ref.read(worksProvider.notifier).loadWorks(refresh: true);
@@ -80,21 +83,6 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
   }
 
   void _showSortDialog(BuildContext context) {
-    final displayMode = ref.read(worksProvider).displayMode;
-    final isRecommendMode =
-        displayMode == DisplayMode.popular ||
-        displayMode == DisplayMode.recommended;
-
-    if (isRecommendMode) {
-      SnackBarUtil.showInfo(
-        context,
-        displayMode == DisplayMode.popular
-            ? S.of(context).popularNoSort
-            : S.of(context).recommendedNoSort,
-      );
-      return;
-    }
-
     final state = ref.read(worksProvider);
     showDialog(
       context: context,
@@ -183,32 +171,6 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
     });
   }
 
-  void _handleSwipe(DragEndDetails details) {
-    if (details.primaryVelocity == null) return;
-
-    final velocity = details.primaryVelocity!;
-    final worksState = ref.read(worksProvider);
-
-    // Sensitivity threshold
-    if (velocity.abs() < 500) return;
-
-    if (velocity < 0) {
-      // Swipe Left (Next Tab)
-      if (worksState.displayMode == DisplayMode.all) {
-        _changeDisplayMode(DisplayMode.popular);
-      } else if (worksState.displayMode == DisplayMode.popular) {
-        _changeDisplayMode(DisplayMode.recommended);
-      }
-    } else {
-      // Swipe Right (Previous Tab)
-      if (worksState.displayMode == DisplayMode.recommended) {
-        _changeDisplayMode(DisplayMode.popular);
-      } else if (worksState.displayMode == DisplayMode.popular) {
-        _changeDisplayMode(DisplayMode.all);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context); // 必须调用以保持状态
@@ -227,9 +189,7 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
       _restoreScrollPosition(next.displayMode);
     });
     final worksState = ref.watch(worksProvider);
-    final isRecommendMode =
-        worksState.displayMode == DisplayMode.popular ||
-        worksState.displayMode == DisplayMode.recommended;
+    const isRecommendMode = false;
     final contentSource = ref.watch(contentSourceProvider);
 
     final horizontalPadding = FloatingToolbarLayout.horizontalPadding(context);
@@ -281,38 +241,32 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
         body: Stack(
           children: [
             Positioned.fill(
-              child: GestureDetector(
-                onHorizontalDragEnd: _handleSwipe,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) {
-                    final direction = _slideDirection == 0
-                        ? 0.0
-                        : (_slideDirection > 0 ? 0.12 : -0.12);
-                    final offsetAnimation = Tween<Offset>(
-                      begin: Offset(direction, 0),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: offsetAnimation,
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: KeyedSubtree(
-                    key: ValueKey(worksState.displayMode),
-                    child: _buildBody(
-                      worksState,
-                      EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        contentTopPadding,
-                        horizontalPadding,
-                        horizontalPadding,
-                      ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) {
+                  final direction = _slideDirection == 0
+                      ? 0.0
+                      : (_slideDirection > 0 ? 0.12 : -0.12);
+                  final offsetAnimation = Tween<Offset>(
+                    begin: Offset(direction, 0),
+                    end: Offset.zero,
+                  ).animate(animation);
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(position: offsetAnimation, child: child),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey(worksState.displayMode),
+                  child: _buildBody(
+                    worksState,
+                    EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      contentTopPadding,
+                      horizontalPadding,
+                      horizontalPadding,
                     ),
                   ),
                 ),
@@ -354,24 +308,14 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
     BuildContext context,
     WorksState worksState,
   ) {
+    // 只有「全部」一种列表；来源（ASMR One / Japanese ASMR）由顶部切换条控制，
+    // 不再提供「热门」「推荐」。
     return [
       FloatingFeedModeAction(
         icon: Icons.grid_view,
         label: S.of(context).displayModeAll,
-        isSelected: worksState.displayMode == DisplayMode.all,
+        isSelected: true,
         onPressed: () => _changeDisplayMode(DisplayMode.all),
-      ),
-      FloatingFeedModeAction(
-        icon: Icons.local_fire_department,
-        label: S.of(context).displayModePopular,
-        isSelected: worksState.displayMode == DisplayMode.popular,
-        onPressed: () => _changeDisplayMode(DisplayMode.popular),
-      ),
-      FloatingFeedModeAction(
-        icon: Icons.auto_awesome,
-        label: S.of(context).displayModeRecommended,
-        isSelected: worksState.displayMode == DisplayMode.recommended,
-        onPressed: () => _changeDisplayMode(DisplayMode.recommended),
       ),
     ];
   }

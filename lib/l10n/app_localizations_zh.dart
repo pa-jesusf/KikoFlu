@@ -3628,6 +3628,29 @@ class SZh extends S {
   String get cannotBeDisabled => '不可关闭';
 
   @override
+  String get myTabsOrderHint => '拖动右侧手柄可以调整标签页顺序；所有标签页都可以自由开关。';
+
+  @override
+  String get marksLocalHint => '本地标记：ASMR.one 仅在你点同步时更新，Japanese ASMR 始终留在本地。';
+
+  @override
+  String get marksEmpty => '还没有本地标记';
+
+  @override
+  String get syncAsmrOne => '同步 ASMR.one';
+
+  @override
+  String get lastSync => '上次同步';
+
+  @override
+  String syncDone(Object count) {
+    return '同步完成，共 $count 部';
+  }
+
+  @override
+  String get syncFailed => '同步失败';
+
+  @override
   String get showPlaylists => '显示创建的播放列表';
 
   @override
@@ -7333,6 +7356,29 @@ class SZhHant extends SZh {
 
   @override
   String get cannotBeDisabled => '不可關閉';
+
+  @override
+  String get myTabsOrderHint => '拖動右側手柄可以調整標籤頁順序；所有標籤頁都可以自由開關。';
+
+  @override
+  String get marksLocalHint => '本地標記：ASMR.one 僅在你按下同步時更新，Japanese ASMR 始終留在本地。';
+
+  @override
+  String get marksEmpty => '還沒有本地標記';
+
+  @override
+  String get syncAsmrOne => '同步 ASMR.one';
+
+  @override
+  String get lastSync => '上次同步';
+
+  @override
+  String syncDone(Object count) {
+    return '同步完成，共 $count 部';
+  }
+
+  @override
+  String get syncFailed => '同步失敗';
 
   @override
   String get showPlaylists => '顯示建立的播放列表';

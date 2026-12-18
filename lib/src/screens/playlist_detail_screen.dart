@@ -24,6 +24,9 @@ import '../utils/age_rating.dart';
 import '../../l10n/app_localizations.dart';
 import '../widgets/confirmation_dialog.dart';
 import '../widgets/age_rating_chip.dart';
+import '../models/jasmr_work.dart';
+import '../services/jasmr_database.dart';
+import 'jasmr_work_detail_screen.dart';
 
 class PlaylistDetailScreen extends ConsumerStatefulWidget {
   final String playlistId;
@@ -43,10 +46,20 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   final ScrollController _scrollController = ScrollController();
   bool _isRandomStarting = false;
+  List<Map<String, Object?>> _localItems = const [];
+
+  Future<void> _loadLocalItems() async {
+    final rows = await JasmrDatabase.instance.getPlaylistItems(
+      widget.playlistId,
+    );
+    if (!mounted) return;
+    setState(() => _localItems = rows);
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadLocalItems();
     // 首次加载数据
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(playlistDetailProvider(widget.playlistId).notifier).load();
@@ -485,6 +498,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             auth.userName,
             isMasonry: isMasonry,
           ),
+        if (_localItems.isNotEmpty) _buildLocalItemsSection(),
       ],
       isInitialLoading:
           state.isLoading && state.works.isEmpty && state.metadata == null,
@@ -564,6 +578,128 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
               ),
             ),
     );
+  }
+
+  /// 只在本地保存的条目（Japanese ASMR 等无法写回服务器来源的作品）。
+  Widget _buildLocalItemsSection() {
+    final theme = Theme.of(context);
+    final s = S.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              Icon(
+                Icons.offline_pin_outlined,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${s.jasmrLibrary} · ${_localItems.length}',
+                style: theme.textTheme.titleSmall,
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 168,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _localItems.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final row = _localItems[index];
+              final refId = '${row['ref_id']}';
+              final title = '${row['title'] ?? refId}';
+              final cover = row['cover_url'] as String?;
+              return SizedBox(
+                width: 116,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    final work = JasmrWork.fromJsonString(
+                      row['payload'] as String?,
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => JasmrWorkDetailScreen(
+                          workId: refId,
+                          initialWork: work,
+                        ),
+                      ),
+                    );
+                  },
+                  onLongPress: () => _removeLocalItem(row),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox(
+                          width: 116,
+                          height: 116,
+                          child: cover != null && cover.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: cover,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, __) => Container(
+                                    color: theme
+                                        .colorScheme
+                                        .surfaceContainerHighest,
+                                  ),
+                                  errorWidget: (_, __, ___) => Container(
+                                    color: theme
+                                        .colorScheme
+                                        .surfaceContainerHighest,
+                                    child: const Icon(Icons.music_note),
+                                  ),
+                                )
+                              : Container(
+                                  color:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  child: const Icon(Icons.music_note),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Future<void> _removeLocalItem(Map<String, Object?> row) async {
+    final s = S.of(context);
+    final confirmed = await showCommonConfirmationDialog(
+      context: context,
+      title: s.remove,
+      content: Text('${row['title'] ?? row['ref_id']}'),
+      confirmLabel: s.remove,
+      variant: ConfirmationDialogVariant.danger,
+    );
+    if (!confirmed) return;
+    await JasmrDatabase.instance.removePlaylistItem(
+      playlistId: widget.playlistId,
+      source: '${row['source']}',
+      refId: '${row['ref_id']}',
+    );
+    await _loadLocalItems();
   }
 
   Widget _buildMetadataSection(

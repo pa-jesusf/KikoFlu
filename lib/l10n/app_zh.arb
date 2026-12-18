@@ -1263,6 +1263,13 @@
   "myTabsDisplaySettings": "\"我的\"界面设置",
   "showOnlineMarks": "显示在线标记的作品",
   "cannotBeDisabled": "不可关闭",
+  "myTabsOrderHint": "拖动右侧手柄可以调整标签页顺序；所有标签页都可以自由开关。",
+  "marksLocalHint": "本地标记：ASMR.one 仅在你点同步时更新，Japanese ASMR 始终留在本地。",
+  "marksEmpty": "还没有本地标记",
+  "syncAsmrOne": "同步 ASMR.one",
+  "lastSync": "上次同步",
+  "syncDone": "同步完成，共 {count} 部",
+  "syncFailed": "同步失败",
   "showPlaylists": "显示创建的播放列表",
   "showSubtitleLibrary": "显示字幕库管理",
 

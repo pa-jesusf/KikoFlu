@@ -31,7 +31,53 @@ class JasmrDatabase {
       dirPath = await getDatabasesPath();
     }
     final path = join(dirPath, _dbName);
-    return openDatabase(path, version: 1, onCreate: _createDB);
+    return openDatabase(
+      path,
+      version: 2,
+      onCreate: _createDB,
+      onUpgrade: _upgradeDB,
+    );
+  }
+
+  /// v2：新增 ASMR.one 本地标记、混合播放列表条目和同步元信息。
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createLocalMarkTables(db);
+    }
+  }
+
+  Future<void> _createLocalMarkTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS asmr_marks (
+        work_id INTEGER PRIMARY KEY,
+        state TEXT,
+        rating INTEGER,
+        title TEXT,
+        circle TEXT,
+        cv TEXT,
+        cover_url TEXT,
+        payload TEXT,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlist_items (
+        playlist_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        ref_id TEXT NOT NULL,
+        title TEXT,
+        cover_url TEXT,
+        payload TEXT,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, source, ref_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS local_meta (
+        k TEXT PRIMARY KEY,
+        v TEXT
+      )
+    ''');
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -78,6 +124,7 @@ class JasmrDatabase {
     await db.execute(
       'CREATE INDEX idx_jasmr_works_page_url ON jasmr_works(page_url)',
     );
+    await _createLocalMarkTables(db);
   }
 
   /// 保存或更新作品信息。仅当传入作品带有章节时才替换章节表，
@@ -327,5 +374,152 @@ class JasmrDatabase {
     final db = await database;
     await db.close();
     _database = null;
+  }
+
+  // ---------------------------------------------------------------------
+  // ASMR.one 的本地标记（本地优先，只有手动同步时才会从服务器更新）
+  // ---------------------------------------------------------------------
+
+  Future<void> upsertAsmrMark({
+    required int workId,
+    String? state,
+    int? rating,
+    required String title,
+    String? circle,
+    String? cv,
+    String? coverUrl,
+    String? payload,
+  }) async {
+    final db = await database;
+    // state / rating 都为空表示这条标记被清除。
+    if ((state == null || state.isEmpty) && rating == null) {
+      await db.delete('asmr_marks', where: 'work_id = ?', whereArgs: [workId]);
+      return;
+    }
+    await db.insert('asmr_marks', {
+      'work_id': workId,
+      'state': state,
+      'rating': rating,
+      'title': title,
+      'circle': circle,
+      'cv': cv,
+      'cover_url': coverUrl,
+      'payload': payload,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// 同步时写入服务器上的标记，但不触碰 Japanese ASMR 的任何数据。
+  Future<int> replaceAsmrMarks(List<Map<String, Object?>> rows) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final row in rows) {
+      batch.insert(
+        'asmr_marks',
+        row,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+    return rows.length;
+  }
+
+  Future<List<Map<String, Object?>>> getAsmrMarks() async {
+    final db = await database;
+    return db.query('asmr_marks', orderBy: 'updated_at DESC');
+  }
+
+  Future<Map<String, Object?>?> getAsmrMark(int workId) async {
+    final db = await database;
+    final rows = await db.query(
+      'asmr_marks',
+      where: 'work_id = ?',
+      whereArgs: [workId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> deleteAsmrMark(int workId) async {
+    final db = await database;
+    await db.delete('asmr_marks', where: 'work_id = ?', whereArgs: [workId]);
+  }
+
+  // ---------------------------------------------------------------------
+  // 混合播放列表：只存本地条目（Japanese ASMR 或其他无法写回服务器的作品）
+  // ---------------------------------------------------------------------
+
+  Future<void> addPlaylistItem({
+    required String playlistId,
+    required String source,
+    required String refId,
+    required String title,
+    String? coverUrl,
+    String? payload,
+  }) async {
+    final db = await database;
+    await db.insert('playlist_items', {
+      'playlist_id': playlistId,
+      'source': source,
+      'ref_id': refId,
+      'title': title,
+      'cover_url': coverUrl,
+      'payload': payload,
+      'added_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> removePlaylistItem({
+    required String playlistId,
+    required String source,
+    required String refId,
+  }) async {
+    final db = await database;
+    await db.delete(
+      'playlist_items',
+      where: 'playlist_id = ? AND source = ? AND ref_id = ?',
+      whereArgs: [playlistId, source, refId],
+    );
+  }
+
+  Future<List<Map<String, Object?>>> getPlaylistItems(String playlistId) async {
+    final db = await database;
+    return db.query(
+      'playlist_items',
+      where: 'playlist_id = ?',
+      whereArgs: [playlistId],
+      orderBy: 'added_at DESC',
+    );
+  }
+
+  /// 本地条目总数（用于在手写歌单里展示"本地 N 首"）。
+  Future<Map<String, int>> getPlaylistItemCounts() async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      'SELECT playlist_id, COUNT(*) AS c FROM playlist_items GROUP BY playlist_id',
+    );
+    return {
+      for (final row in rows)
+        row['playlist_id'] as String: (row['c'] as num).toInt(),
+    };
+  }
+
+  Future<String?> getMeta(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      'local_meta',
+      where: 'k = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['v'] as String?;
+  }
+
+  Future<void> setMeta(String key, String value) async {
+    final db = await database;
+    await db.insert('local_meta', {
+      'k': key,
+      'v': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }
