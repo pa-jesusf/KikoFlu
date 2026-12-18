@@ -110,12 +110,14 @@ class JasmrApiService {
 
   /// 判断响应体是否是 Cloudflare 的人机验证/挑战页。
   static bool _isChallengeBody(String body) {
-    return body.contains('Just a moment') ||
+    // 注意：正常页面也会引用 Cloudflare 的 challenge-platform 脚本，
+    // 不能用它判断挑战页，必须看挑战页特有的标题/标记。
+    final lower = body.toLowerCase();
+    return lower.contains('<title>just a moment') ||
+        lower.contains('<title>attention required! | cloudflare') ||
         body.contains('cf-browser-verification') ||
-        body.contains('cf-challenge') ||
-        body.contains('challenge-platform') ||
-        body.contains('cf-turnstile') ||
-        body.contains('Checking if the site connection is secure');
+        body.contains('cf-challenge-running') ||
+        lower.contains('checking if the site connection is secure');
   }
 
   static const String challengeRequiredMessage =

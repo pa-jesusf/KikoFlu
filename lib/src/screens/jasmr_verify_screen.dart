@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -9,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../providers/jasmr_providers.dart';
 import '../services/jasmr_api_service.dart';
 import '../services/jasmr_session.dart';
+import '../services/jasmr_web_bridge.dart';
 import '../utils/snackbar_util.dart';
 import '../widgets/settings_section.dart';
 
@@ -201,6 +203,7 @@ class _JasmrWebVerifyPage extends StatefulWidget {
 
 class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
   InAppWebViewController? _controller;
+  WebViewEnvironment? _environment;
   Timer? _timer;
   bool _checking = false;
   bool _passed = false;
@@ -209,6 +212,9 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
   @override
   void initState() {
     super.initState();
+    JasmrWebBridge.ensureSharedEnvironment().then((env) {
+      if (mounted) setState(() => _environment = env);
+    });
     // CF 放行后页面可能不会再触发 onLoadStop，这里定时轮询页面状态。
     _timer = Timer.periodic(const Duration(seconds: 2), (_) {
       final c = _controller;
@@ -283,9 +289,9 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
       // 页面已经正常放行：尽量导出 Cookie（失败也不影响 WebView 会话本身）。
       var cookieHeader = '';
       try {
-        final cookies = await CookieManager.instance().getCookies(
-          url: WebUri(JasmrApiService.baseUrl),
-        );
+        final cookies = await CookieManager.instance(
+          webViewEnvironment: _environment,
+        ).getCookies(url: WebUri(JasmrApiService.baseUrl));
         cookieHeader = cookies
             .where((c) => c.value.isNotEmpty)
             .map((c) => '${c.name}=${c.value}')
@@ -338,31 +344,34 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
               ),
             ),
           Expanded(
-            child: InAppWebView(
-              initialUrlRequest: URLRequest(
-                url: WebUri(JasmrApiService.baseUrl),
-              ),
-              initialSettings: InAppWebViewSettings(
-                javaScriptEnabled: true,
-                domStorageEnabled: true,
-                thirdPartyCookiesEnabled: true,
-                sharedCookiesEnabled: true,
-                isInspectable: false,
-              ),
-              onWebViewCreated: (controller) {
-                _controller = controller;
-              },
-              onLoadStop: (controller, url) async {
-                _controller = controller;
-                await _tryCaptureCookies(controller);
-              },
-              onProgressChanged: (controller, progress) {
-                _controller = controller;
-                if (progress >= 100) {
-                  _tryCaptureCookies(controller);
-                }
-              },
-            ),
+            child: Platform.isWindows && _environment == null
+                ? const Center(child: CircularProgressIndicator())
+                : InAppWebView(
+                    webViewEnvironment: _environment,
+                    initialUrlRequest: URLRequest(
+                      url: WebUri(JasmrApiService.baseUrl),
+                    ),
+                    initialSettings: InAppWebViewSettings(
+                      javaScriptEnabled: true,
+                      domStorageEnabled: true,
+                      thirdPartyCookiesEnabled: true,
+                      sharedCookiesEnabled: true,
+                      isInspectable: false,
+                    ),
+                    onWebViewCreated: (controller) {
+                      _controller = controller;
+                    },
+                    onLoadStop: (controller, url) async {
+                      _controller = controller;
+                      await _tryCaptureCookies(controller);
+                    },
+                    onProgressChanged: (controller, progress) {
+                      _controller = controller;
+                      if (progress >= 100) {
+                        _tryCaptureCookies(controller);
+                      }
+                    },
+                  ),
           ),
         ],
       ),
