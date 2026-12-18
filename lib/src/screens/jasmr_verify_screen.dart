@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +15,9 @@ import '../widgets/settings_section.dart';
 /// Japanese ASMR 站点验证（Cloudflare）。
 ///
 /// 在应用内浏览器打开 japaneseasmr.com，用户通过 Cloudflare 人机验证后，
-/// 从 WebView 的 Cookie 库里读出 `cf_clearance` 以及浏览器 UA 一并保存，
-/// 之后所有站点请求都带上这组凭据，搜索/详情就不会再 403。
+/// 验证状态保存在 WebView 的 Cookie 库里（后续页面抓取直接由站内 WebView
+/// 发起请求，天然带会话）；同时尽量把 `cf_clearance` Cookie 和 UA 导出到
+/// 本地，供封面图等普通 HTTP 图片请求使用。
 class JasmrVerifyScreen extends ConsumerStatefulWidget {
   const JasmrVerifyScreen({super.key});
 
@@ -94,6 +98,7 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
     final theme = Theme.of(context);
     final s = S.of(context);
     final savedAt = JasmrSession.savedAt;
+    final hasSession = savedAt != null;
 
     return SettingsSubpageScaffold(
       title: s.jasmrVerify,
@@ -115,17 +120,15 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
               child: Row(
                 children: [
                   Icon(
-                    JasmrSession.hasClearance
-                        ? Icons.verified_user
-                        : Icons.gpp_maybe_outlined,
-                    color: JasmrSession.hasClearance
+                    hasSession ? Icons.verified_user : Icons.gpp_maybe_outlined,
+                    color: hasSession
                         ? theme.colorScheme.primary
                         : theme.colorScheme.error,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      JasmrSession.hasClearance && savedAt != null
+                      hasSession
                           ? s.jasmrVerifySavedAt(
                               '${savedAt.year}-${savedAt.month.toString().padLeft(2, '0')}-'
                               '${savedAt.day.toString().padLeft(2, '0')} '
@@ -149,7 +152,7 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openVerifyPage,
               ),
-              if (JasmrSession.hasClearance)
+              if (hasSession)
                 ListTile(
                   leading: const Icon(Icons.delete_outline),
                   title: Text(s.jasmrVerifyClear),
@@ -188,7 +191,7 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
   }
 }
 
-/// 应用内验证页：打开 japaneseasmr.com，等 Cloudflare 放行后抓取 Cookie。
+/// 应用内验证页：打开 japaneseasmr.com，等 Cloudflare 放行后记录会话。
 class _JasmrWebVerifyPage extends StatefulWidget {
   const _JasmrWebVerifyPage();
 
@@ -197,49 +200,120 @@ class _JasmrWebVerifyPage extends StatefulWidget {
 }
 
 class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
-  bool _captured = false;
+  InAppWebViewController? _controller;
+  Timer? _timer;
+  bool _checking = false;
+  bool _passed = false;
   String? _hint;
 
+  @override
+  void initState() {
+    super.initState();
+    // CF 放行后页面可能不会再触发 onLoadStop，这里定时轮询页面状态。
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      final c = _controller;
+      if (c != null && !_passed) _tryCaptureCookies(c);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  static bool _isChallengeTitle(String title) {
+    final t = title.toLowerCase();
+    return t.contains('just a moment') ||
+        t.contains('attention required') ||
+        t.contains('checking your browser') ||
+        t.contains('one more step') ||
+        t.contains('请稍候');
+  }
+
+  String _stripQuotes(String value) {
+    var v = value.trim();
+    while (v.length >= 2 &&
+        ((v.startsWith('"') && v.endsWith('"')) ||
+            (v.startsWith("'") && v.endsWith("'")))) {
+      v = v.substring(1, v.length - 1).trim();
+    }
+    return v;
+  }
+
+  Future<Map<String, dynamic>?> _readPageState(
+    InAppWebViewController controller,
+  ) async {
+    try {
+      final raw = await controller.evaluateJavascript(
+        source:
+            'JSON.stringify({title: document.title, href: location.href, ready: document.readyState})',
+      );
+      dynamic data = raw;
+      if (data is String) {
+        data = jsonDecode(data);
+      }
+      if (data is String) {
+        data = jsonDecode(data);
+      }
+      if (data is Map) return Map<String, dynamic>.from(data);
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> _tryCaptureCookies(InAppWebViewController controller) async {
-    if (_captured) return;
+    if (_checking || _passed || !mounted) return;
+    _checking = true;
     final s = S.of(context);
     try {
-      final cookies = await CookieManager.instance().getCookies(
-        url: WebUri(JasmrApiService.baseUrl),
-      );
-      final cf = cookies.where((c) => c.name == 'cf_clearance').toList();
-      if (cf.isEmpty) {
+      final state = await _readPageState(controller);
+      final href = (state?['href'] ?? '').toString();
+      final title = (state?['title'] ?? '').toString();
+      final ready = (state?['ready'] ?? '').toString();
+      // 还没进入站点页面，或仍停留在 Cloudflare 挑战页，继续等。
+      if (!href.contains('japaneseasmr.com') ||
+          _isChallengeTitle(title) ||
+          (ready.isNotEmpty && ready != 'complete')) {
         if (mounted && _hint != s.jasmrVerifyNotPassed) {
           setState(() => _hint = s.jasmrVerifyNotPassed);
         }
         return;
       }
-      final cookieHeader = cookies
-          .where((c) => c.value.isNotEmpty)
-          .map((c) => '${c.name}=${c.value}')
-          .join('; ');
+
+      // 页面已经正常放行：尽量导出 Cookie（失败也不影响 WebView 会话本身）。
+      var cookieHeader = '';
+      try {
+        final cookies = await CookieManager.instance().getCookies(
+          url: WebUri(JasmrApiService.baseUrl),
+        );
+        cookieHeader = cookies
+            .where((c) => c.value.isNotEmpty)
+            .map((c) => '${c.name}=${c.value}')
+            .join('; ');
+      } catch (_) {}
+
       String? ua;
       try {
         final result = await controller.evaluateJavascript(
           source: 'navigator.userAgent',
         );
         if (result is String && result.trim().isNotEmpty) {
-          ua = result.trim();
+          ua = _stripQuotes(result);
         }
-      } catch (_) {
-        // 取不到 UA 时使用默认桌面 Chrome UA。
-      }
+      } catch (_) {}
+
       await JasmrSession.save(
         cookie: cookieHeader,
         userAgent: ua ?? JasmrApiService.browserUserAgent,
       );
       if (!mounted) return;
-      _captured = true;
+      _passed = true;
+      _timer?.cancel();
       Navigator.of(context).pop(true);
     } catch (_) {
-      if (mounted) {
-        setState(() => _hint = s.jasmrVerifyNotPassed);
-      }
+      // 忽略单次检查异常，下一轮继续。
+    } finally {
+      _checking = false;
     }
   }
 
@@ -248,25 +322,10 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
     final theme = Theme.of(context);
     final s = S.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(s.jasmrVerify),
-        actions: [
-          if (_captured)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: Text(s.jasmrVerify)),
       body: Column(
         children: [
-          if (_hint != null)
+          if (_hint != null && !_passed)
             Container(
               width: double.infinity,
               color: theme.colorScheme.surfaceContainerHighest,
@@ -290,8 +349,18 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
                 sharedCookiesEnabled: true,
                 isInspectable: false,
               ),
+              onWebViewCreated: (controller) {
+                _controller = controller;
+              },
               onLoadStop: (controller, url) async {
+                _controller = controller;
                 await _tryCaptureCookies(controller);
+              },
+              onProgressChanged: (controller, progress) {
+                _controller = controller;
+                if (progress >= 100) {
+                  _tryCaptureCookies(controller);
+                }
               },
             ),
           ),

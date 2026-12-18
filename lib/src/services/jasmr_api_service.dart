@@ -6,6 +6,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../models/jasmr_work.dart';
 import 'jasmr_session.dart';
+import 'jasmr_web_bridge.dart';
 
 class JasmrApiException implements Exception {
   final String message;
@@ -123,8 +124,7 @@ class JasmrApiService {
 
   /// 抓取一个列表页（首页、搜索页或分页链接）。
   Future<JasmrPage> fetchPageUrl(String url) async {
-    final response = await _getHtml(url);
-    final body = _bodyAsString(response.data);
+    final body = await _getHtml(url);
     if (_isChallengeBody(body)) {
       throw const JasmrApiException(challengeRequiredMessage, statusCode: 403);
     }
@@ -136,8 +136,7 @@ class JasmrApiService {
     final pageUrl = work.pageUrl;
     if (pageUrl == null || pageUrl.isEmpty) return work;
 
-    final response = await _getHtml(pageUrl);
-    final body = _bodyAsString(response.data);
+    final body = await _getHtml(pageUrl);
     if (_isChallengeBody(body)) {
       throw const JasmrApiException(challengeRequiredMessage, statusCode: 403);
     }
@@ -238,8 +237,35 @@ class JasmrApiService {
     return match?.group(1) ?? trimmed;
   }
 
-  Future<Response<String>> _getHtml(String url) async {
+  /// 抓取站点页面的 HTML。
+  ///
+  /// 首选应用内 WebView 桥（浏览器内 fetch，自带 Cloudflare 会话），
+  /// 桥不可用或请求异常时回退到 Dio（带本地保存的 Cookie / UA）。
+  Future<String> _getHtml(String url) async {
     await JasmrSession.ensureLoaded();
+    try {
+      final page = await JasmrWebBridge.instance.fetch(url);
+      if (page.status == 403 ||
+          page.status == 503 ||
+          _isChallengeBody(page.body)) {
+        throw JasmrApiException(
+          challengeRequiredMessage,
+          statusCode: page.status == 0 ? 403 : page.status,
+        );
+      }
+      if (page.status < 200 || page.status >= 400) {
+        throw JasmrApiException(
+          'Japanese ASMR 站点请求失败（HTTP ${page.status}）',
+          statusCode: page.status,
+        );
+      }
+      if (page.body.trim().isNotEmpty) return page.body;
+    } on JasmrApiException {
+      rethrow;
+    } catch (_) {
+      // WebView 桥不可用（例如缺少 WebView2 运行时）时走下面的 HTTP 回退。
+    }
+
     final response = await _dio.get<String>(
       url,
       options: Options(
@@ -249,11 +275,9 @@ class JasmrApiService {
       ),
     );
     final status = response.statusCode ?? 0;
-    if (status == 403 || status == 503) {
-      final body = _bodyAsString(response.data);
-      if (_isChallengeBody(body) || status == 403 || status == 503) {
-        throw JasmrApiException(challengeRequiredMessage, statusCode: status);
-      }
+    final body = _bodyAsString(response.data);
+    if (status == 403 || status == 503 || _isChallengeBody(body)) {
+      throw JasmrApiException(challengeRequiredMessage, statusCode: status);
     }
     if (status < 200 || status >= 400) {
       throw JasmrApiException(
@@ -261,7 +285,7 @@ class JasmrApiService {
         statusCode: status,
       );
     }
-    return response;
+    return body;
   }
 
   /// 封面图等媒体请求的请求头：站内图片带上 Cloudflare 会话 Cookie。
