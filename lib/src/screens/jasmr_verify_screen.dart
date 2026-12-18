@@ -83,6 +83,7 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
       cookie: cookie,
       userAgent: ua.isEmpty ? JasmrApiService.browserUserAgent : ua,
     );
+    await JasmrWebBridge.instance.reset();
     if (!mounted) return;
     _refreshJasmrData();
     setState(() {});
@@ -91,6 +92,7 @@ class _JasmrVerifyScreenState extends ConsumerState<JasmrVerifyScreen> {
 
   Future<void> _clear() async {
     await JasmrSession.clear();
+    await JasmrWebBridge.instance.reset();
     if (!mounted) return;
     setState(() {});
   }
@@ -207,6 +209,7 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
   Timer? _timer;
   bool _checking = false;
   bool _passed = false;
+  int _normalTicks = 0;
   String? _hint;
 
   @override
@@ -280,11 +283,15 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
       if (!href.contains('japaneseasmr.com') ||
           _isChallengeTitle(title) ||
           (ready.isNotEmpty && ready != 'complete')) {
+        _normalTicks = 0;
         if (mounted && _hint != s.jasmrVerifyNotPassed) {
           setState(() => _hint = s.jasmrVerifyNotPassed);
         }
         return;
       }
+      // 连续两次轮询都确认是正常站点页面才算真正放行，避免挑战页切换瞬间误判。
+      _normalTicks++;
+      if (_normalTicks < 2) return;
 
       // 页面已经正常放行：尽量导出 Cookie（失败也不影响 WebView 会话本身）。
       var cookieHeader = '';
@@ -312,6 +319,8 @@ class _JasmrWebVerifyPageState extends State<_JasmrWebVerifyPage> {
         cookie: cookieHeader,
         userAgent: ua ?? JasmrApiService.browserUserAgent,
       );
+      // 丢弃可能还卡在旧挑战页上的后台 WebView，下一次抓取用新会话重建。
+      await JasmrWebBridge.instance.reset();
       if (!mounted) return;
       _passed = true;
       _timer?.cancel();

@@ -33,6 +33,7 @@ class JasmrWebBridge {
   InAppWebViewController? _controller;
   Future<void>? _starting;
   bool _ready = false;
+  int _generation = 0;
   Future<void> _tail = Future<void>.value();
 
   bool get isReady => _ready && _headless != null;
@@ -122,19 +123,39 @@ class JasmrWebBridge {
     return false;
   }
 
+  /// 重置后台抓取会话（验证页重新通过、手动保存/清除 Cookie 后调用），
+  /// 丢弃可能卡在旧挑战页上的隐藏 WebView，下次抓取会用新会话重新建立。
+  Future<void> reset() async {
+    _generation++;
+    _ready = false;
+    _controller = null;
+    _starting = null;
+    final old = _headless;
+    _headless = null;
+    if (old != null) {
+      try {
+        await old.dispose();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _ensureStarted() {
     if (_ready && _headless != null) return Future<void>.value();
     final pending = _starting;
     if (pending != null) return pending;
-    final future = _start();
+    final gen = _generation;
+    final future = _start(gen);
     _starting = future;
     return future.whenComplete(() {
-      _starting = null;
+      if (identical(_starting, future)) _starting = null;
     });
   }
 
-  Future<void> _start() async {
+  Future<void> _start(int gen) async {
     final sharedEnv = await ensureSharedEnvironment();
+    if (gen != _generation) {
+      throw StateError('Japanese ASMR bridge was reset');
+    }
     final headless = HeadlessInAppWebView(
       webViewEnvironment: sharedEnv,
       initialUrlRequest: URLRequest(url: WebUri(_entryUrl)),
@@ -152,26 +173,40 @@ class JasmrWebBridge {
         _controller = controller;
       },
     );
+    if (gen != _generation) {
+      throw StateError('Japanese ASMR bridge was reset');
+    }
     _headless = headless;
     _controller = null;
     try {
       await headless.run();
+      if (gen != _generation) {
+        throw StateError('Japanese ASMR bridge was reset');
+      }
       final ok = await _waitUntilNormalPage(
-        timeout: const Duration(seconds: 45),
+        timeout: const Duration(seconds: 20),
       );
+      if (gen != _generation) {
+        throw StateError('Japanese ASMR bridge was reset');
+      }
       if (!ok) {
         throw StateError('Japanese ASMR WebView did not reach a normal page');
       }
       // 给 Cloudflare 一点时间把会话 Cookie 落稳，避免紧接着的 fetch 抢跑。
       await Future<void>.delayed(const Duration(milliseconds: 1200));
+      if (gen != _generation) {
+        throw StateError('Japanese ASMR bridge was reset');
+      }
       _ready = true;
     } catch (_) {
       _ready = false;
-      _controller = null;
+      if (identical(_headless, headless)) {
+        _controller = null;
+        _headless = null;
+      }
       try {
         await headless.dispose();
       } catch (_) {}
-      if (identical(_headless, headless)) _headless = null;
       rethrow;
     }
   }

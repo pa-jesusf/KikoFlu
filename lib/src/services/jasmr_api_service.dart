@@ -250,6 +250,8 @@ class JasmrApiService {
       if (page.status == 403 ||
           page.status == 503 ||
           _isChallengeBody(page.body)) {
+        // 隐藏 WebView 可能已经停在挑战页上，重置掉，等用户重新验证后重建。
+        await JasmrWebBridge.instance.reset();
         throw JasmrApiException(
           challengeRequiredMessage,
           statusCode: page.status == 0 ? 403 : page.status,
