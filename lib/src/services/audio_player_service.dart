@@ -590,6 +590,17 @@ class AudioPlayerService {
         _log.captureOutput('[Audio] 流式播放: $streamUrl');
       }
 
+      // 换曲目后强制从 0 开始。mpv 在部分来源（HLS/m3u8、本地代理流）上会沿用
+      // 上一首的播放位置，表现为"下一首直接从上一首的进度继续播放"。
+      // 会话恢复（restorePlaybackSession）会在此之后单独 seek 到记录位置，故跳过。
+      if (!_isRestoringSession && request == _loadGeneration) {
+        try {
+          await _player.seek(Duration.zero);
+        } catch (error) {
+          _log.captureOutput('[Audio] 重置播放位置失败: $error');
+        }
+      }
+
       // Do not replace system Now Playing metadata until the source itself is
       // known to be usable. Metadata failure must not invalidate playable audio.
       try {
