@@ -19,10 +19,14 @@ class JasmrWorkDetailScreen extends ConsumerStatefulWidget {
   final String workId;
   final JasmrWork? initialWork;
 
+  /// 进入页面后自动开始播放（用于歌单随机播放等场景）。
+  final bool autoplayOnOpen;
+
   const JasmrWorkDetailScreen({
     super.key,
     required this.workId,
     this.initialWork,
+    this.autoplayOnOpen = false,
   });
 
   @override
@@ -32,6 +36,35 @@ class JasmrWorkDetailScreen extends ConsumerStatefulWidget {
 
 class _JasmrWorkDetailScreenState extends ConsumerState<JasmrWorkDetailScreen> {
   bool _isOpeningPlayer = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoplayOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoPlay());
+    }
+  }
+
+  Future<void> _autoPlay() async {
+    if (!mounted) return;
+    try {
+      var work = widget.initialWork;
+      if (work == null || work.audioUrl == null || work.audioUrl!.isEmpty) {
+        work = await ref.read(jasmrDetailProvider(widget.workId).future);
+      }
+      if (!mounted) return;
+      final resolved = work;
+      if (resolved == null ||
+          resolved.audioUrl == null ||
+          resolved.audioUrl!.isEmpty) {
+        return;
+      }
+      // 随机播放从作品开头开始，不沿用上次听到的位置。
+      await _play(resolved, null);
+    } catch (_) {
+      // 详情加载失败由页面本身展示错误，这里不重复提示。
+    }
+  }
 
   Future<void> _play(
     JasmrWork work,

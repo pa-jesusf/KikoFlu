@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -79,6 +81,40 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     SnackBarUtil.showLoading(context, S.of(context).randomPlaylistStarting);
 
     try {
+      // 每次随机都重新读本地条目，确保刚加进来的 Japanese ASMR 作品也在池子里。
+      final localRows = (await JasmrDatabase.instance.getPlaylistItems(
+        widget.playlistId,
+      )).where((row) => row['source'] == 'jasmr').toList();
+      if (mounted) setState(() => _localItems = localRows);
+
+      final detailState = ref.read(playlistDetailProvider(widget.playlistId));
+      final serverCount = detailState.totalCount > 0
+          ? detailState.totalCount
+          : (detailState.metadata?.worksCount ?? 0);
+      final random = Random();
+      final totalCount = localRows.length + serverCount;
+
+      // 本地 Japanese ASMR 条目和服务器作品按数量比例一起参与随机。
+      if (totalCount > 0 &&
+          localRows.isNotEmpty &&
+          (serverCount <= 0 || random.nextInt(totalCount) < localRows.length)) {
+        final row = localRows[random.nextInt(localRows.length)];
+        if (!mounted) return;
+        SnackBarUtil.hide(context);
+        final refId = '${row['ref_id']}';
+        final jasmrWork = JasmrWork.fromJsonString(row['payload'] as String?);
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => JasmrWorkDetailScreen(
+              workId: refId,
+              initialWork: jasmrWork,
+              autoplayOnOpen: true,
+            ),
+          ),
+        );
+        return;
+      }
+
       final work = await ref
           .read(playlistDetailProvider(widget.playlistId).notifier)
           .randomWork();
