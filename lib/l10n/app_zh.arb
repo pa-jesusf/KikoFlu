@@ -1324,5 +1324,17 @@
   "proxyModeManualDescription": "使用下方配置的 HTTP 代理",
   "playlistDisplayFormat": "播放列表布局",
   "playlistDisplayFormatMasonry": "瀑布流",
-  "playlistDisplayFormatList": "列表"
+  "playlistDisplayFormatList": "列表",
+  "localBackup": "本地数据备份",
+  "localBackupSubtitle": "导出或导入收藏、评分、播放列表等本地数据",
+  "exportBackup": "导出备份文件",
+  "importBackup": "导入备份文件",
+  "backupStats": "本机现有：{marks} 个 ASMR One 标记 · {jasmr} 个 Japanese ASMR 标记 · {playlists} 条播放列表条目",
+  "backupExportedTo": "备份已导出到：{path}",
+  "backupShared": "备份已生成，请在系统面板中选择保存位置",
+  "backupFailed": "备份失败：{error}",
+  "backupImportConfirmTitle": "导入备份",
+  "backupImportConfirmMessage": "导入将用备份文件覆盖本机的本地标记、评分和播放列表条目，是否继续？",
+  "backupImportDone": "导入完成：{marks} 个 ASMR One 标记、{jasmr} 个 Japanese ASMR 标记、{playlists} 条播放列表条目",
+  "backupImportInvalid": "备份文件无效或已损坏"
 }

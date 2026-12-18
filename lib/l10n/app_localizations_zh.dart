@@ -3805,6 +3805,50 @@ class SZh extends S {
 
   @override
   String get playlistDisplayFormatList => '列表';
+
+  @override
+  String get localBackup => '本地数据备份';
+
+  @override
+  String get localBackupSubtitle => '导出或导入收藏、评分、播放列表等本地数据';
+
+  @override
+  String get exportBackup => '导出备份文件';
+
+  @override
+  String get importBackup => '导入备份文件';
+
+  @override
+  String backupStats(int marks, int jasmr, int playlists) {
+    return '本机现有：$marks 个 ASMR One 标记 · $jasmr 个 Japanese ASMR 标记 · $playlists 条播放列表条目';
+  }
+
+  @override
+  String backupExportedTo(String path) {
+    return '备份已导出到：$path';
+  }
+
+  @override
+  String get backupShared => '备份已生成，请在系统面板中选择保存位置';
+
+  @override
+  String backupFailed(String error) {
+    return '备份失败：$error';
+  }
+
+  @override
+  String get backupImportConfirmTitle => '导入备份';
+
+  @override
+  String get backupImportConfirmMessage => '导入将用备份文件覆盖本机的本地标记、评分和播放列表条目，是否继续？';
+
+  @override
+  String backupImportDone(int marks, int jasmr, int playlists) {
+    return '导入完成：$marks 个 ASMR One 标记、$jasmr 个 Japanese ASMR 标记、$playlists 条播放列表条目';
+  }
+
+  @override
+  String get backupImportInvalid => '备份文件无效或已损坏';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7535,4 +7579,48 @@ class SZhHant extends SZh {
 
   @override
   String get playlistDisplayFormatList => '列表';
+
+  @override
+  String get localBackup => '本地資料備份';
+
+  @override
+  String get localBackupSubtitle => '匯出或匯入收藏、評分、播放清單等本地資料';
+
+  @override
+  String get exportBackup => '匯出備份檔案';
+
+  @override
+  String get importBackup => '匯入備份檔案';
+
+  @override
+  String backupStats(int marks, int jasmr, int playlists) {
+    return '本機現有：$marks 個 ASMR One 標記 · $jasmr 個 Japanese ASMR 標記 · $playlists 條播放清單項目';
+  }
+
+  @override
+  String backupExportedTo(String path) {
+    return '備份已匯出到：$path';
+  }
+
+  @override
+  String get backupShared => '備份已產生，請在系統面板中選擇儲存位置';
+
+  @override
+  String backupFailed(String error) {
+    return '備份失敗：$error';
+  }
+
+  @override
+  String get backupImportConfirmTitle => '匯入備份';
+
+  @override
+  String get backupImportConfirmMessage => '匯入將用備份檔案覆蓋本機的本地標記、評分和播放清單項目，是否繼續？';
+
+  @override
+  String backupImportDone(int marks, int jasmr, int playlists) {
+    return '匯入完成：$marks 個 ASMR One 標記、$jasmr 個 Japanese ASMR 標記、$playlists 條播放清單項目';
+  }
+
+  @override
+  String get backupImportInvalid => '備份檔案無效或已損毀';
 }

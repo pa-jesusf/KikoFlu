@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'account_management_screen.dart';
 import 'download_path_settings_screen.dart';
+import 'backup_restore_screen.dart';
 import 'theme_settings_screen.dart';
 import 'ui_settings_screen.dart';
 import 'preferences_screen.dart';
@@ -386,6 +387,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: S.of(context).cacheManagement,
           subtitle: S.of(context).currentCache(_cacheSize),
           onTap: _showCacheManagementDialog,
+        ),
+        SettingsNavigationTile(
+          icon: Icons.backup_outlined,
+          title: S.of(context).localBackup,
+          subtitle: S.of(context).localBackupSubtitle,
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => const BackupRestoreScreen(),
+              ),
+            );
+          },
         ),
       ],
     );

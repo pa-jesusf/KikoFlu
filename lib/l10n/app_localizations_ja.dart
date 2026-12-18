@@ -3833,4 +3833,49 @@ class SJa extends S {
 
   @override
   String get playlistDisplayFormatList => 'リスト';
+
+  @override
+  String get localBackup => 'ローカルデータのバックアップ';
+
+  @override
+  String get localBackupSubtitle => 'お気に入り・評価・プレイリストなどのローカルデータを書き出し/読み込み';
+
+  @override
+  String get exportBackup => 'バックアップを書き出す';
+
+  @override
+  String get importBackup => 'バックアップを読み込む';
+
+  @override
+  String backupStats(int marks, int jasmr, int playlists) {
+    return 'この端末：ASMR One マーク $marks 件 · Japanese ASMR マーク $jasmr 件 · プレイリスト項目 $playlists 件';
+  }
+
+  @override
+  String backupExportedTo(String path) {
+    return 'バックアップを書き出しました：$path';
+  }
+
+  @override
+  String get backupShared => 'バックアップを作成しました。保存先を選択してください。';
+
+  @override
+  String backupFailed(String error) {
+    return 'バックアップに失敗しました：$error';
+  }
+
+  @override
+  String get backupImportConfirmTitle => 'バックアップを読み込む';
+
+  @override
+  String get backupImportConfirmMessage =>
+      '読み込むと、この端末のローカルマーク・評価・プレイリスト項目が上書きされます。続けますか？';
+
+  @override
+  String backupImportDone(int marks, int jasmr, int playlists) {
+    return '読み込み完了：ASMR One マーク $marks 件、Japanese ASMR マーク $jasmr 件、プレイリスト項目 $playlists 件';
+  }
+
+  @override
+  String get backupImportInvalid => 'バックアップファイルが無効または破損しています';
 }

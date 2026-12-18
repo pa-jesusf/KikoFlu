@@ -1255,5 +1255,17 @@
   "proxyModeManualDescription": "下で設定した HTTP プロキシを使用",
   "playlistDisplayFormat": "プレイリストの表示形式",
   "playlistDisplayFormatMasonry": "ウォーターフォール",
-  "playlistDisplayFormatList": "リスト"
+  "playlistDisplayFormatList": "リスト",
+  "localBackup": "ローカルデータのバックアップ",
+  "localBackupSubtitle": "お気に入り・評価・プレイリストなどのローカルデータを書き出し/読み込み",
+  "exportBackup": "バックアップを書き出す",
+  "importBackup": "バックアップを読み込む",
+  "backupStats": "この端末：ASMR One マーク {marks} 件 · Japanese ASMR マーク {jasmr} 件 · プレイリスト項目 {playlists} 件",
+  "backupExportedTo": "バックアップを書き出しました：{path}",
+  "backupShared": "バックアップを作成しました。保存先を選択してください。",
+  "backupFailed": "バックアップに失敗しました：{error}",
+  "backupImportConfirmTitle": "バックアップを読み込む",
+  "backupImportConfirmMessage": "読み込むと、この端末のローカルマーク・評価・プレイリスト項目が上書きされます。続けますか？",
+  "backupImportDone": "読み込み完了：ASMR One マーク {marks} 件、Japanese ASMR マーク {jasmr} 件、プレイリスト項目 {playlists} 件",
+  "backupImportInvalid": "バックアップファイルが無効または破損しています"
 }

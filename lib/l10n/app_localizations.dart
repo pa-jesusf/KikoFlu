@@ -7013,6 +7013,78 @@ abstract class S {
   /// In en, this message translates to:
   /// **'List'**
   String get playlistDisplayFormatList;
+
+  /// No description provided for @localBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Local data backup'**
+  String get localBackup;
+
+  /// No description provided for @localBackupSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export or import local marks, ratings and playlist items'**
+  String get localBackupSubtitle;
+
+  /// No description provided for @exportBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Export backup'**
+  String get exportBackup;
+
+  /// No description provided for @importBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup'**
+  String get importBackup;
+
+  /// No description provided for @backupStats.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device: {marks} ASMR One marks · {jasmr} Japanese ASMR marks · {playlists} playlist items'**
+  String backupStats(int marks, int jasmr, int playlists);
+
+  /// No description provided for @backupExportedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup exported to: {path}'**
+  String backupExportedTo(String path);
+
+  /// No description provided for @backupShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup created. Choose where to save it in the system sheet.'**
+  String get backupShared;
+
+  /// No description provided for @backupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed: {error}'**
+  String backupFailed(String error);
+
+  /// No description provided for @backupImportConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup'**
+  String get backupImportConfirmTitle;
+
+  /// No description provided for @backupImportConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing will overwrite the local marks, ratings and playlist items on this device. Continue?'**
+  String get backupImportConfirmMessage;
+
+  /// No description provided for @backupImportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Import complete: {marks} ASMR One marks, {jasmr} Japanese ASMR marks, {playlists} playlist items'**
+  String backupImportDone(int marks, int jasmr, int playlists);
+
+  /// No description provided for @backupImportInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup file is invalid or corrupted'**
+  String get backupImportInvalid;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

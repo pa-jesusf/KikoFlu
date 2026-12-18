@@ -370,10 +370,13 @@ class JasmrDatabase {
         .toList(growable: false);
   }
 
+  /// 关闭数据库连接（不会主动打开数据库）。下次访问 [database] 会自动重开。
   Future<void> close() async {
-    final db = await database;
-    await db.close();
+    final db = _database;
     _database = null;
+    if (db != null && db.isOpen) {
+      await db.close();
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -521,5 +524,41 @@ class JasmrDatabase {
       'k': key,
       'v': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// 本地数据库文件的完整路径（备份/恢复时使用）。
+  Future<String> getDatabasePath() async {
+    final String dirPath;
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      final appDocDir = await getApplicationDocumentsDirectory();
+      dirPath = join(appDocDir.path, 'KikoFlu');
+      await Directory(dirPath).create(recursive: true);
+    } else {
+      dirPath = await getDatabasesPath();
+    }
+    return join(dirPath, _dbName);
+  }
+
+  /// 本地数据统计（标记数 / Japanese ASMR 本地状态数 / 播放列表本地条目数）。
+  Future<Map<String, int>> getLocalDataStats() async {
+    final db = await database;
+    final marks =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM asmr_marks'),
+        ) ??
+        0;
+    final jasmr =
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM jasmr_user_state WHERE progress IS NOT NULL OR rating IS NOT NULL OR category IS NOT NULL',
+          ),
+        ) ??
+        0;
+    final playlistItems =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM playlist_items'),
+        ) ??
+        0;
+    return {'marks': marks, 'jasmr': jasmr, 'playlists': playlistItems};
   }
 }

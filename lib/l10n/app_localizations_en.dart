@@ -3942,4 +3942,51 @@ class SEn extends S {
 
   @override
   String get playlistDisplayFormatList => 'List';
+
+  @override
+  String get localBackup => 'Local data backup';
+
+  @override
+  String get localBackupSubtitle =>
+      'Export or import local marks, ratings and playlist items';
+
+  @override
+  String get exportBackup => 'Export backup';
+
+  @override
+  String get importBackup => 'Import backup';
+
+  @override
+  String backupStats(int marks, int jasmr, int playlists) {
+    return 'On this device: $marks ASMR One marks · $jasmr Japanese ASMR marks · $playlists playlist items';
+  }
+
+  @override
+  String backupExportedTo(String path) {
+    return 'Backup exported to: $path';
+  }
+
+  @override
+  String get backupShared =>
+      'Backup created. Choose where to save it in the system sheet.';
+
+  @override
+  String backupFailed(String error) {
+    return 'Backup failed: $error';
+  }
+
+  @override
+  String get backupImportConfirmTitle => 'Import backup';
+
+  @override
+  String get backupImportConfirmMessage =>
+      'Importing will overwrite the local marks, ratings and playlist items on this device. Continue?';
+
+  @override
+  String backupImportDone(int marks, int jasmr, int playlists) {
+    return 'Import complete: $marks ASMR One marks, $jasmr Japanese ASMR marks, $playlists playlist items';
+  }
+
+  @override
+  String get backupImportInvalid => 'The backup file is invalid or corrupted';
 }

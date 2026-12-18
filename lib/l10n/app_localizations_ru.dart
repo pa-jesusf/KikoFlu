@@ -3965,4 +3965,51 @@ class SRu extends S {
 
   @override
   String get playlistDisplayFormatList => 'Список';
+
+  @override
+  String get localBackup => 'Локальная резервная копия';
+
+  @override
+  String get localBackupSubtitle =>
+      'Экспорт или импорт локальных отметок, оценок и элементов плейлиста';
+
+  @override
+  String get exportBackup => 'Экспортировать копию';
+
+  @override
+  String get importBackup => 'Импортировать копию';
+
+  @override
+  String backupStats(int marks, int jasmr, int playlists) {
+    return 'На устройстве: $marks отметок ASMR One · $jasmr отметок Japanese ASMR · $playlists элементов плейлистов';
+  }
+
+  @override
+  String backupExportedTo(String path) {
+    return 'Копия сохранена: $path';
+  }
+
+  @override
+  String get backupShared =>
+      'Копия создана. Выберите место сохранения в системном окне.';
+
+  @override
+  String backupFailed(String error) {
+    return 'Ошибка резервного копирования: $error';
+  }
+
+  @override
+  String get backupImportConfirmTitle => 'Импорт копии';
+
+  @override
+  String get backupImportConfirmMessage =>
+      'Импорт перезапишет локальные отметки, оценки и элементы плейлистов на этом устройстве. Продолжить?';
+
+  @override
+  String backupImportDone(int marks, int jasmr, int playlists) {
+    return 'Импорт завершён: $marks отметок ASMR One, $jasmr отметок Japanese ASMR, $playlists элементов плейлистов';
+  }
+
+  @override
+  String get backupImportInvalid => 'Файл копии недействителен или повреждён';
 }

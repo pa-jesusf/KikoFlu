@@ -1589,5 +1589,21 @@
   "proxyModeManualDescription": "Use the HTTP proxy configured below",
   "playlistDisplayFormat": "Playlist layout",
   "playlistDisplayFormatMasonry": "Masonry",
-  "playlistDisplayFormatList": "List"
+  "playlistDisplayFormatList": "List",
+  "localBackup": "Local data backup",
+  "localBackupSubtitle": "Export or import local marks, ratings and playlist items",
+  "exportBackup": "Export backup",
+  "importBackup": "Import backup",
+  "backupStats": "On this device: {marks} ASMR One marks · {jasmr} Japanese ASMR marks · {playlists} playlist items",
+  "backupExportedTo": "Backup exported to: {path}",
+  "backupShared": "Backup created. Choose where to save it in the system sheet.",
+  "backupFailed": "Backup failed: {error}",
+  "backupImportConfirmTitle": "Import backup",
+  "backupImportConfirmMessage": "Importing will overwrite the local marks, ratings and playlist items on this device. Continue?",
+  "backupImportDone": "Import complete: {marks} ASMR One marks, {jasmr} Japanese ASMR marks, {playlists} playlist items",
+  "backupImportInvalid": "The backup file is invalid or corrupted",
+  "@backupStats": {"placeholders": {"marks": {"type": "int"}, "jasmr": {"type": "int"}, "playlists": {"type": "int"}}},
+  "@backupExportedTo": {"placeholders": {"path": {"type": "String"}}},
+  "@backupFailed": {"placeholders": {"error": {"type": "String"}}},
+  "@backupImportDone": {"placeholders": {"marks": {"type": "int"}, "jasmr": {"type": "int"}, "playlists": {"type": "int"}}}
 }

@@ -1255,5 +1255,17 @@
   "proxyModeManualDescription": "Использовать настроенный ниже HTTP-прокси",
   "playlistDisplayFormat": "Вид плейлиста",
   "playlistDisplayFormatMasonry": "Мозаика",
-  "playlistDisplayFormatList": "Список"
+  "playlistDisplayFormatList": "Список",
+  "localBackup": "Локальная резервная копия",
+  "localBackupSubtitle": "Экспорт или импорт локальных отметок, оценок и элементов плейлиста",
+  "exportBackup": "Экспортировать копию",
+  "importBackup": "Импортировать копию",
+  "backupStats": "На устройстве: {marks} отметок ASMR One · {jasmr} отметок Japanese ASMR · {playlists} элементов плейлистов",
+  "backupExportedTo": "Копия сохранена: {path}",
+  "backupShared": "Копия создана. Выберите место сохранения в системном окне.",
+  "backupFailed": "Ошибка резервного копирования: {error}",
+  "backupImportConfirmTitle": "Импорт копии",
+  "backupImportConfirmMessage": "Импорт перезапишет локальные отметки, оценки и элементы плейлистов на этом устройстве. Продолжить?",
+  "backupImportDone": "Импорт завершён: {marks} отметок ASMR One, {jasmr} отметок Japanese ASMR, {playlists} элементов плейлистов",
+  "backupImportInvalid": "Файл копии недействителен или повреждён"
 }
