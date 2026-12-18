@@ -1197,6 +1197,79 @@ class SZh extends S {
   String get refresh => '刷新';
 
   @override
+  String get randomPlay => '随机播放';
+
+  @override
+  String get randomPlaylistStarting => '正在随机挑选作品…';
+
+  @override
+  String randomPlaylistFailed(String error) {
+    return '随机播放失败：$error';
+  }
+
+  @override
+  String get sourceAsmrOne => 'ASMR.one';
+
+  @override
+  String get sourceJapaneseAsmr => 'Japanese ASMR';
+
+  @override
+  String get jasmrLibrary => 'JASMR 收藏';
+
+  @override
+  String jasmrChapters(int count) {
+    return '章节（$count）';
+  }
+
+  @override
+  String get jasmrNoChapters => '该作品没有解析到时间戳章节。';
+
+  @override
+  String get jasmrOpenSource => '打开原网站页面';
+
+  @override
+  String get jasmrPlay => '播放';
+
+  @override
+  String get jasmrResume => '继续播放';
+
+  @override
+  String get jasmrSearchHint => '搜索 RJ 号、标题、声优…';
+
+  @override
+  String get jasmrSearchHot => '热门搜索';
+
+  @override
+  String get jasmrSearchTip => '支持按 RJ 编号、标题、声优或社团搜索 Japanese ASMR 内容。';
+
+  @override
+  String get jasmrAll => '全部';
+
+  @override
+  String get jasmrNoLibrary => '还没有本地收藏，打开作品后点击收藏按钮即可记录。';
+
+  @override
+  String get jasmrCategory => '分类';
+
+  @override
+  String get jasmrCategoryHint => '例如：助眠、剧情、常听';
+
+  @override
+  String get jasmrEditMark => '收藏/评分';
+
+  @override
+  String get jasmrSaved => '已保存到本地';
+
+  @override
+  String get jasmrLoadMore => '加载更多';
+
+  @override
+  String get jasmrNoResults => '没有找到相关作品';
+
+  @override
+  String get jasmrAudioUnavailable => '暂时没有解析到可播放的音频地址。';
+
+  @override
   String get playlistPrivacyPrivate => '私有';
 
   @override

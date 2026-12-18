@@ -1204,6 +1204,83 @@ class SJa extends S {
   String get refresh => '更新';
 
   @override
+  String get randomPlay => 'Random play';
+
+  @override
+  String get randomPlaylistStarting => 'Picking a random work…';
+
+  @override
+  String randomPlaylistFailed(String error) {
+    return 'Random play failed: $error';
+  }
+
+  @override
+  String get sourceAsmrOne => 'ASMR.one';
+
+  @override
+  String get sourceJapaneseAsmr => 'Japanese ASMR';
+
+  @override
+  String get jasmrLibrary => 'JASMR Favorites';
+
+  @override
+  String jasmrChapters(int count) {
+    return 'Chapters ($count)';
+  }
+
+  @override
+  String get jasmrNoChapters =>
+      'No chapter timestamps were found for this work.';
+
+  @override
+  String get jasmrOpenSource => 'Open source page';
+
+  @override
+  String get jasmrPlay => 'Play';
+
+  @override
+  String get jasmrResume => 'Resume';
+
+  @override
+  String get jasmrSearchHint => 'Search RJ code, title, CV…';
+
+  @override
+  String get jasmrSearchHot => 'Popular searches';
+
+  @override
+  String get jasmrSearchTip =>
+      'Search Japanese ASMR by RJ code, title, voice actor or circle.';
+
+  @override
+  String get jasmrAll => 'All';
+
+  @override
+  String get jasmrNoLibrary =>
+      'No local favorites yet. Open a work and tap the bookmark button to save it here.';
+
+  @override
+  String get jasmrCategory => 'Category';
+
+  @override
+  String get jasmrCategoryHint => 'e.g. Sleep, Story, Favorite';
+
+  @override
+  String get jasmrEditMark => 'Mark';
+
+  @override
+  String get jasmrSaved => 'Saved locally';
+
+  @override
+  String get jasmrLoadMore => 'Load more';
+
+  @override
+  String get jasmrNoResults => 'No matching works';
+
+  @override
+  String get jasmrAudioUnavailable =>
+      'No playable audio address was found for this work.';
+
+  @override
   String get playlistPrivacyPrivate => '非公開';
 
   @override

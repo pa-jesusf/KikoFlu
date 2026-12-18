@@ -390,7 +390,8 @@ class AudioPlayerService {
     final history = ++_historyRequest;
     final load = _loadGeneration;
     final pause = _pauseGeneration;
-    return () => history == _historyRequest &&
+    return () =>
+        history == _historyRequest &&
         load == _loadGeneration &&
         pause == _pauseGeneration;
   }
@@ -583,7 +584,7 @@ class AudioPlayerService {
       if (!loaded) {
         final streamUrl = fallbackStreamUrl ?? track.url;
         if (request != _loadGeneration) return;
-        await _player.setUrl(streamUrl);
+        await _player.setUrl(streamUrl, headers: track.headers);
         if (request != _loadGeneration) return;
         unawaited(_hapticsService.prepareForTrack(track));
         _log.captureOutput('[Audio] 流式播放: $streamUrl');

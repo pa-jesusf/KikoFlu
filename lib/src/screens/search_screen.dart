@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_localizations.dart';
 import '../models/search_type.dart';
 import '../providers/auth_provider.dart';
+import '../providers/content_source_provider.dart';
 import '../providers/search_history_provider.dart';
+import '../widgets/source_switch_bar.dart';
+import 'jasmr_search_view.dart';
 import '../utils/l10n_extensions.dart';
 import '../utils/server_utils.dart';
 import '../utils/snackbar_util.dart';
@@ -312,92 +315,105 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         MediaQuery.of(context).orientation == Orientation.landscape;
     final dockExtent = LiquidGlassDockScope.extentOf(context);
     final contentBottomPadding = 16 + dockExtent;
+    final contentSource = ref.watch(contentSourceProvider);
+    final isJasmr = contentSource == ContentSource.japaneseAsmr;
     return GestureDetector(
       // 点击任何地方（包括 AppBar）都取消焦点，关闭下拉框
       onTap: () {
         FocusScope.of(context).unfocus();
       },
       child: Scaffold(
-        floatingActionButton: const DownloadFab(),
+        floatingActionButton: isJasmr ? null : const DownloadFab(),
         appBar: ScrollableAppBar(
-          title: Text(
-            S.of(context).search,
-            style: UiTextStyles.pageTitle,
-          ),
+          title: Text(S.of(context).search, style: UiTextStyles.pageTitle),
           clipBehavior: Clip.none,
           actions: [
-            // 筛选按钮移到右上角
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FloatingToolbarSurface(
-                child: FloatingToolbarIconButton(
-                  icon: _showAdvancedFilters
-                      ? Icons.filter_alt
-                      : Icons.filter_alt_outlined,
-                  tooltip: S.of(context).filter,
-                  isSelected: _showAdvancedFilters,
-                  onPressed: () {
-                    setState(() {
-                      _showAdvancedFilters = !_showAdvancedFilters;
-                      // 关闭高级筛选时重置参数为默认值
-                      if (!_showAdvancedFilters) {
-                        _minRate = 0;
-                        _ageRating = AgeRating.all;
-                        _salesRange = SalesRange.all;
-                      }
-                    });
-                  },
+            if (!isJasmr)
+              // 筛选按钮移到右上角
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FloatingToolbarSurface(
+                  child: FloatingToolbarIconButton(
+                    icon: _showAdvancedFilters
+                        ? Icons.filter_alt
+                        : Icons.filter_alt_outlined,
+                    tooltip: S.of(context).filter,
+                    isSelected: _showAdvancedFilters,
+                    onPressed: () {
+                      setState(() {
+                        _showAdvancedFilters = !_showAdvancedFilters;
+                        // 关闭高级筛选时重置参数为默认值
+                        if (!_showAdvancedFilters) {
+                          _minRate = 0;
+                          _ageRating = AgeRating.all;
+                          _salesRange = SalesRange.all;
+                        }
+                      });
+                    },
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         resizeToAvoidBottomInset: true, // 自动调整以避免键盘遮挡
         body: LiquidGlassDockMediaQuery(
-          child: isLandscape
-              ? Container(
-                  color: theme.colorScheme.surface,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_showAdvancedFilters)
-                        _buildAdvancedFiltersSidebar(theme),
-                      Expanded(
-                        flex: 8,
-                        child: SingleChildScrollView(
-                          child: Container(
-                            padding: EdgeInsets.fromLTRB(
-                              _showAdvancedFilters ? 8 : 16,
-                              16,
-                              16,
-                              contentBottomPadding,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: SourceSwitchBar(),
+              ),
+              Expanded(
+                child: isJasmr
+                    ? JasmrSearchView(bottomPadding: contentBottomPadding)
+                    : isLandscape
+                    ? Container(
+                        color: theme.colorScheme.surface,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_showAdvancedFilters)
+                              _buildAdvancedFiltersSidebar(theme),
+                            Expanded(
+                              flex: 8,
+                              child: SingleChildScrollView(
+                                child: Container(
+                                  padding: EdgeInsets.fromLTRB(
+                                    _showAdvancedFilters ? 8 : 16,
+                                    16,
+                                    16,
+                                    contentBottomPadding,
+                                  ),
+                                  color: theme.colorScheme.surface,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: _buildMainContentChildren(true),
+                                  ),
+                                ),
+                              ),
                             ),
-                            color: theme.colorScheme.surface,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: _buildMainContentChildren(true),
-                            ),
+                          ],
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        child: Container(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            16,
+                            16,
+                            contentBottomPadding,
+                          ),
+                          color: theme.colorScheme.surface,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: _buildMainContentChildren(false),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                )
-              : SingleChildScrollView(
-                  child: Container(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      16,
-                      16,
-                      contentBottomPadding,
-                    ),
-                    color: theme.colorScheme.surface,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: _buildMainContentChildren(false),
-                    ),
-                  ),
-                ),
+              ),
+            ],
+          ),
         ),
       ), // Scaffold 的闭合
     ); // GestureDetector 的闭合

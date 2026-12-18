@@ -136,13 +136,16 @@ Future<void> _configureMpv() async {
         _setEnv('https_proxy', httpsProxyUrl);
         _setEnv('HTTPS_PROXY', httpsProxyUrl);
       }
-      // Keep loopback, private IPv4, and local IPv6 endpoints on the direct
-      // path, matching ProxyConfig.findProxyFor().
-      const noProxy =
-          'localhost,127.*,10.*,169.254.*,192.168.*,172.16.*,172.17.*,'
-          '172.18.*,172.19.*,172.20.*,172.21.*,172.22.*,172.23.*,'
-          '172.24.*,172.25.*,172.26.*,172.27.*,172.28.*,172.29.*,'
-          '172.30.*,172.31.*,::1,fc00::*,fd*,fe80::*';
+      // Keep loopback on the direct path. This list is read by libmpv/FFmpeg,
+      // which parses NO_PROXY by splitting on spaces (and colons) only: a
+      // comma-separated list such as "127.*,::1" is treated as one literal
+      // token and silently never matches. Because just_audio serves streamed
+      // audio (and media with custom headers) from a loopback HTTP server, a
+      // non-matching list makes libmpv send its own localhost requests to the
+      // upstream proxy, which answers 502 and playback fails with
+      // "Failed to open http://127.0.0.1:<port>/...". FFmpeg also only
+      // understands "*" and exact host names, so use plain hosts here.
+      const noProxy = 'localhost 127.0.0.1 ::1 [::1] 0.0.0.0';
       _setEnv('no_proxy', noProxy);
       _setEnv('NO_PROXY', noProxy);
       LogService.instance.captureOutput(

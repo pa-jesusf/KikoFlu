@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/playlist.dart';
 import '../models/work.dart';
@@ -70,7 +72,7 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
   final PagedRequestGate _requestGate = PagedRequestGate();
 
   PlaylistDetailNotifier(this._apiService, this.playlistId, int pageSize)
-      : super(PlaylistDetailState(pageSize: pageSize)) {
+    : super(PlaylistDetailState(pageSize: pageSize)) {
     load();
   }
 
@@ -125,7 +127,8 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
 
       final pagination = worksResponse['pagination'] as Map<String, dynamic>;
       final totalCount = pagination['totalCount'] as int;
-      final hasMore = worksList.length >= state.pageSize &&
+      final hasMore =
+          worksList.length >= state.pageSize &&
           page * state.pageSize < totalCount;
       final merged = mergePagedItems<Work, int>(
         existing: const [],
@@ -164,11 +167,7 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
   /// 跳转到指定页
   Future<void> goToPage(int page) async {
     if (page < 1) return;
-    await _loadPage(
-      page: page,
-      includeMetadata: false,
-      supersede: true,
-    );
+    await _loadPage(page: page, includeMetadata: false, supersede: true);
   }
 
   /// 上一页
@@ -186,19 +185,49 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
 
   Future<void> loadMore() async {
     if (state.isLoading || !state.hasMore || state.isRefreshing) return;
-    await _loadPage(
-      page: state.currentPage + 1,
-      includeMetadata: false,
-    );
+    await _loadPage(page: state.currentPage + 1, includeMetadata: false);
   }
 
   /// 刷新
   Future<void> refresh() async {
-    await _loadPage(
-      page: 1,
-      includeMetadata: true,
-      supersede: true,
-    );
+    await _loadPage(page: 1, includeMetadata: true, supersede: true);
+  }
+
+  /// 从整个播放列表中随机获取一个作品。
+  ///
+  /// 优先根据总数直接请求随机页，避免为了随机播放而逐页拉取全部作品；
+  /// 若服务端返回异常空页，则降级为当前已加载页中的随机项。
+  Future<Work?> randomWork() async {
+    if (state.works.isEmpty || state.totalCount <= 0) {
+      await refresh();
+    }
+
+    final totalCount = state.totalCount;
+    if (totalCount <= 0) return null;
+
+    final random = Random();
+    final randomOffset = random.nextInt(totalCount);
+    final randomPage = randomOffset ~/ state.pageSize + 1;
+
+    try {
+      final response = await _apiService.getPlaylistWorks(
+        playlistId: playlistId,
+        page: randomPage,
+        pageSize: state.pageSize,
+      );
+      final works = (response['works'] as List? ?? [])
+          .map((json) => Work.fromJson(json as Map<String, dynamic>))
+          .toList();
+
+      if (works.isNotEmpty) {
+        return works[random.nextInt(works.length)];
+      }
+    } catch (_) {
+      // 随机页请求失败时使用当前页兜底。
+    }
+
+    if (state.works.isEmpty) return null;
+    return state.works[random.nextInt(state.works.length)];
   }
 
   /// 删除当前播放列表
@@ -248,10 +277,7 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
 
       // 更新元数据
       final updatedMetadata = Playlist.fromJson(response);
-      state = state.copyWith(
-        metadata: updatedMetadata,
-        isLoading: false,
-      );
+      state = state.copyWith(metadata: updatedMetadata, isLoading: false);
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -316,11 +342,13 @@ class PlaylistDetailNotifier extends StateNotifier<PlaylistDetailState> {
 }
 
 /// 播放列表详情 Provider Family
-final playlistDetailProvider = StateNotifierProvider.family<
-    PlaylistDetailNotifier, PlaylistDetailState, String>(
-  (ref, playlistId) {
-    final apiService = ref.watch(kikoeruApiServiceProvider);
-    final pageSize = ref.watch(pageSizeProvider);
-    return PlaylistDetailNotifier(apiService, playlistId, pageSize);
-  },
-);
+final playlistDetailProvider =
+    StateNotifierProvider.family<
+      PlaylistDetailNotifier,
+      PlaylistDetailState,
+      String
+    >((ref, playlistId) {
+      final apiService = ref.watch(kikoeruApiServiceProvider);
+      final pageSize = ref.watch(pageSizeProvider);
+      return PlaylistDetailNotifier(apiService, playlistId, pageSize);
+    });

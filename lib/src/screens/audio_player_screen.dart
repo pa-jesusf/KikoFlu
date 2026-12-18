@@ -6,18 +6,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/audio_track.dart';
 import '../models/work.dart';
+import '../models/jasmr_work.dart';
 import '../providers/audio_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/jasmr_providers.dart';
 import '../providers/lyric_provider.dart';
+import '../utils/chapter_time.dart';
 import '../utils/local_file_url.dart';
 import '../utils/system_ui_style.dart';
 import '../widgets/player/player_cover_widget.dart';
 import '../widgets/player/player_controls_widget.dart';
 import '../widgets/player/lyric_display_widget.dart';
 import '../widgets/player/playlist_dialog.dart';
+import '../widgets/jasmr_bookmark_manager.dart';
 import '../widgets/work_bookmark_manager.dart';
 import '../widgets/confirmation_dialog.dart';
+import 'jasmr_work_detail_screen.dart';
 import 'work_detail_screen.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -38,6 +44,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
   String? _currentProgress;
   int? _currentRating;
   int? _currentWorkId;
+  String? _currentJasmrWorkId;
+  Timer? _jasmrProgressTimer;
   Duration? _seekingPosition;
   bool _showLyricView = false;
 
@@ -49,6 +57,59 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
   void initState() {
     super.initState();
     _checkAndShowLyricHint();
+    _jasmrProgressTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _persistJasmrProgress(),
+    );
+  }
+
+  bool _isJasmrTrack(AudioTrack track) {
+    return track.source == 'jasmr' || track.id.startsWith('jasmr:');
+  }
+
+  String? _jasmrWorkId(AudioTrack track) {
+    if (track.id.startsWith('jasmr:')) {
+      return track.id.substring('jasmr:'.length);
+    }
+    return null;
+  }
+
+  void _persistJasmrProgress() {
+    final track = ref.read(currentTrackProvider).valueOrNull;
+    if (track == null || !_isJasmrTrack(track)) return;
+    if (_isLyricLocked) return;
+    final workId = _jasmrWorkId(track);
+    if (workId == null) return;
+    final position = ref.read(positionProvider).valueOrNull;
+    if (position == null || position.inMilliseconds <= 0) return;
+    final duration = ref.read(durationProvider).valueOrNull;
+    unawaited(
+      ref
+          .read(jasmrDatabaseProvider)
+          .updatePlaybackPosition(
+            workId,
+            positionMs: position.inMilliseconds,
+            durationMs: duration?.inMilliseconds,
+          )
+          .catchError((_) {}),
+    );
+  }
+
+  Future<void> _loadJasmrProgress(AudioTrack track) async {
+    final workId = _jasmrWorkId(track);
+    if (workId == null) return;
+    _currentJasmrWorkId = workId;
+    try {
+      final state = await ref.read(jasmrDatabaseProvider).getUserState(workId);
+      if (mounted && _currentJasmrWorkId == workId) {
+        setState(() {
+          _currentProgress = state?.progress;
+          _currentRating = state?.rating;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load local state for $workId: $e');
+    }
   }
 
   /// 进入全屏锁定模式
@@ -75,6 +136,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
   @override
   void dispose() {
+    _jasmrProgressTimer?.cancel();
     if (_isLyricLocked) {
       unawaited(
         restoreSystemUiAfterImmersiveMode(useEdgeToEdge: Platform.isAndroid),
@@ -139,8 +201,13 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
   }
 
   String? _buildWorkCoverUrl(int? workId, String? artworkUrl) {
-    // 优先使用 track.artworkUrl（可能是本地文件 file://）
+    // 优先使用 track.artworkUrl（可能是本地文件 file:// 或第三方 https 封面）
     if (LocalFileUrl.isLocalFileUrl(artworkUrl)) {
+      return artworkUrl;
+    }
+    if (artworkUrl != null &&
+        (artworkUrl.startsWith('http://') ||
+            artworkUrl.startsWith('https://'))) {
       return artworkUrl;
     }
 
@@ -241,9 +308,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
     // 全屏锁定模式：隐藏所有UI，只显示歌词
     if (_isLyricLocked) {
-      return Scaffold(
-        body: _buildPortraitLyricView(),
-      );
+      return Scaffold(body: _buildPortraitLyricView());
     }
 
     return Scaffold(
@@ -273,8 +338,10 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
   PreferredSizeWidget _buildAppBar(
     BuildContext context,
     SystemUiOverlayStyle systemOverlayStyle,
-    AsyncValue currentTrack,
+    AsyncValue<AudioTrack?> currentTrack,
   ) {
+    final track = currentTrack.valueOrNull;
+    final hasChapters = track?.chapters?.isNotEmpty ?? false;
     return AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -288,6 +355,12 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         ),
       ),
       actions: [
+        if (hasChapters && track != null)
+          IconButton(
+            icon: const Icon(Icons.format_list_numbered),
+            onPressed: () => _showChaptersSheet(context, track),
+            tooltip: S.of(context).jasmrChapters(track.chapters!.length),
+          ),
         Consumer(
           builder: (context, ref, child) {
             final lyricState = ref.watch(lyricControllerProvider);
@@ -323,7 +396,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
   Widget _buildPortraitLayout(
     BuildContext context,
-    AsyncValue currentTrack,
+    AsyncValue<AudioTrack?> currentTrack,
     bool isPlaying,
     AsyncValue<Duration> position,
     AsyncValue<Duration?> duration,
@@ -339,7 +412,20 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
             }
 
             // 加载进度信息
-            if (track.workId != null && _currentWorkId != track.workId) {
+            if (_isJasmrTrack(track)) {
+              final jasmrWorkId = _jasmrWorkId(track);
+              if (jasmrWorkId != null && _currentJasmrWorkId != jasmrWorkId) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) {
+                    setState(() {
+                      _currentProgress = null;
+                      _currentRating = null;
+                    });
+                    _loadJasmrProgress(track);
+                  }
+                });
+              }
+            } else if (track.workId != null && _currentWorkId != track.workId) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) {
                   setState(() {
@@ -351,17 +437,17 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
               });
             }
 
-            final workCoverUrl =
-                _buildWorkCoverUrl(track.workId, track.artworkUrl);
+            final workCoverUrl = _buildWorkCoverUrl(
+              track.workId,
+              track.artworkUrl,
+            );
 
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: Column(
                 children: [
                   if (_showLyricView)
-                    Expanded(
-                      child: _buildPortraitLyricView(),
-                    )
+                    Expanded(child: _buildPortraitLyricView())
                   else ...[
                     Flexible(
                       child: Consumer(
@@ -406,9 +492,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                                   style: Theme.of(context)
                                       .textTheme
                                       .headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                   textAlign: TextAlign.center,
                                   maxLines: 3,
                                   overflow: TextOverflow.ellipsis,
@@ -417,13 +501,11 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                                 if (track.artist != null)
                                   Text(
                                     track.artist!,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyLarge
+                                    style: Theme.of(context).textTheme.bodyLarge
                                         ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
                                         ),
                                     textAlign: TextAlign.center,
                                     maxLines: 2,
@@ -452,12 +534,19 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                     workId: track.workId,
                     currentProgress: _currentProgress,
                     onMarkPressed: track.workId != null
-                        ? () =>
-                            _showMarkDialog(context, track.workId!, track.title)
-                        : null,
+                        ? () => _showMarkDialog(
+                            context,
+                            track.workId!,
+                            track.title,
+                          )
+                        : (_isJasmrTrack(track)
+                              ? () => _showJasmrMarkDialog(context, track)
+                              : null),
                     onDetailPressed: track.workId != null
                         ? () => _navigateToWorkDetail(context, track.workId!)
-                        : null,
+                        : (_isJasmrTrack(track)
+                              ? () => _navigateToJasmrDetail(track)
+                              : null),
                   ),
                 ],
               ),
@@ -465,7 +554,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
           },
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, stack) => Center(
-              child: Text(S.of(context).errorWithMessage(error.toString()))),
+            child: Text(S.of(context).errorWithMessage(error.toString())),
+          ),
         ),
         if (_showLyricHint) _buildLyricHintBanner(),
         if (isTrackLoading) _buildTrackLoadingOverlay(context),
@@ -475,7 +565,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
   Widget _buildLandscapeLayout(
     BuildContext context,
-    AsyncValue currentTrack,
+    AsyncValue<AudioTrack?> currentTrack,
     bool isPlaying,
     AsyncValue<Duration> position,
     AsyncValue<Duration?> duration,
@@ -489,7 +579,20 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         }
 
         // 加载进度信息
-        if (track.workId != null && _currentWorkId != track.workId) {
+        if (_isJasmrTrack(track)) {
+          final jasmrWorkId = _jasmrWorkId(track);
+          if (jasmrWorkId != null && _currentJasmrWorkId != jasmrWorkId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() {
+                  _currentProgress = null;
+                  _currentRating = null;
+                });
+                _loadJasmrProgress(track);
+              }
+            });
+          }
+        } else if (track.workId != null && _currentWorkId != track.workId) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
               setState(() {
@@ -524,7 +627,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                       minSpacing1 + minSpacing2 + minSpacing3;
 
                   // 固定元素总高度
-                  final fixedHeight = padding +
+                  final fixedHeight =
+                      padding +
                       titleHeight +
                       (track.artist != null ? artistHeight : 0.0) +
                       controlsHeight +
@@ -535,18 +639,23 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
                   // 封面最大高度限制
                   final maxCoverHeight = constraints.maxHeight * 0.6;
-                  final coverHeight =
-                      availableForCover.clamp(120.0, maxCoverHeight);
+                  final coverHeight = availableForCover.clamp(
+                    120.0,
+                    maxCoverHeight,
+                  );
 
                   // 计算剩余可分配的空间
-                  final usedHeight = padding +
+                  final usedHeight =
+                      padding +
                       coverHeight +
                       titleHeight +
                       (track.artist != null ? artistHeight : 0.0) +
                       controlsHeight +
                       minTotalSpacing;
-                  final extraSpace = (constraints.maxHeight - usedHeight)
-                      .clamp(0.0, double.infinity);
+                  final extraSpace = (constraints.maxHeight - usedHeight).clamp(
+                    0.0,
+                    double.infinity,
+                  );
 
                   // 将额外空间分配到间距上
                   final spacing1 = minSpacing1 + (extraSpace * 0.4);
@@ -579,10 +688,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                         // 标题
                         Text(
                           track.title,
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -591,13 +698,11 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                           SizedBox(height: spacing2),
                           Text(
                             track.artist!,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
+                            style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                             textAlign: TextAlign.center,
                             maxLines: 1,
@@ -621,12 +726,21 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                           currentProgress: _currentProgress,
                           onMarkPressed: track.workId != null
                               ? () => _showMarkDialog(
-                                  context, track.workId!, track.title)
-                              : null,
+                                  context,
+                                  track.workId!,
+                                  track.title,
+                                )
+                              : (_isJasmrTrack(track)
+                                    ? () => _showJasmrMarkDialog(context, track)
+                                    : null),
                           onDetailPressed: track.workId != null
-                              ? () =>
-                                  _navigateToWorkDetail(context, track.workId!)
-                              : null,
+                              ? () => _navigateToWorkDetail(
+                                  context,
+                                  track.workId!,
+                                )
+                              : (_isJasmrTrack(track)
+                                    ? () => _navigateToJasmrDetail(track)
+                                    : null),
                         ),
                       ],
                     ),
@@ -664,12 +778,12 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                           const SizedBox(height: 16),
                           Text(
                             S.of(context).noSubtitlesAvailable,
-                            style:
-                                Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
                           ),
                         ],
                       ),
@@ -678,9 +792,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
                   return Stack(
                     children: [
-                      FullLyricDisplay(
-                        seekingPosition: _seekingPosition,
-                      ),
+                      FullLyricDisplay(seekingPosition: _seekingPosition),
                     ],
                   );
                 },
@@ -690,8 +802,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, stack) => Center(
-          child: Text(S.of(context).errorWithMessage(error.toString()))),
+      error: (error, stack) =>
+          Center(child: Text(S.of(context).errorWithMessage(error.toString()))),
     );
     return _buildTrackLoadingState(
       context: context,
@@ -706,12 +818,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
     required bool isLoading,
   }) {
     if (!isLoading) return child;
-    return Stack(
-      children: [
-        child,
-        _buildTrackLoadingOverlay(context),
-      ],
-    );
+    return Stack(children: [child, _buildTrackLoadingOverlay(context)]);
   }
 
   Widget _buildTrackLoadingOverlay(BuildContext context) {
@@ -851,18 +958,16 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         final isTranslated = lyricState.isTranslated;
         final showTranslated = lyricState.showTranslated;
         final total = lyricState.translationTotal;
-        final completed =
-            total > 0 ? lyricState.translatedCount.clamp(0, total).toInt() : 0;
+        final completed = total > 0
+            ? lyricState.translatedCount.clamp(0, total).toInt()
+            : 0;
         final progressValue = total > 0 ? completed / total : null;
         final progressLabel = total > 0 ? '$completed/$total' : null;
 
         final String tooltip;
         if (isTranslating) {
           tooltip = total > 0
-              ? S.of(context).translatingProgress(
-                    completed,
-                    total,
-                  )
+              ? S.of(context).translatingProgress(completed, total)
               : S.of(context).translatingLyrics;
         } else if (isTranslated && showTranslated) {
           tooltip = S.of(context).showOriginalLyrics;
@@ -877,20 +982,22 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
               ? null
               : () async {
                   try {
-                    final controller =
-                        ref.read(lyricControllerProvider.notifier);
+                    final controller = ref.read(
+                      lyricControllerProvider.notifier,
+                    );
 
                     if (isTranslated) {
                       await controller.toggleTranslation();
                       return;
                     }
 
-                    final confirmed =
-                        await _confirmLyricTranslationIfNeeded(context);
+                    final confirmed = await _confirmLyricTranslationIfNeeded(
+                      context,
+                    );
                     if (!confirmed) return;
 
-                    final savedPath =
-                        await controller.translateAndSaveCurrentLyrics();
+                    final savedPath = await controller
+                        .translateAndSaveCurrentLyrics();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -937,9 +1044,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                             fit: BoxFit.scaleDown,
                             child: Text(
                               progressLabel,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
+                              style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     fontSize: 8,
                                     fontWeight: FontWeight.w700,
@@ -976,10 +1081,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
           return Material(
             color: Colors.transparent,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 boxShadow: [
@@ -1002,10 +1104,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                     child: Text(
                       S.of(context).lyricHintTapCover,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onPrimaryContainer,
-                          ),
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -1031,8 +1131,164 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
     );
   }
 
+  void _showChaptersSheet(BuildContext context, AudioTrack track) {
+    final chapters = track.chapters;
+    if (chapters == null || chapters.isEmpty) return;
+
+    final theme = Theme.of(context);
+    final s = S.of(context);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return Consumer(
+          builder: (context, ref, child) {
+            final position =
+                ref.watch(positionProvider).valueOrNull ?? Duration.zero;
+            final posMs = position.inMilliseconds;
+            var currentIndex = -1;
+            for (var i = 0; i < chapters.length; i++) {
+              if (chapters[i].startMs <= posMs) {
+                currentIndex = i;
+              } else {
+                break;
+              }
+            }
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              s.jasmrChapters(chapters.length),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            formatChapterTime(posMs),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: chapters.length,
+                        itemBuilder: (context, index) {
+                          final chapter = chapters[index];
+                          final isCurrent = index == currentIndex;
+                          return ListTile(
+                            selected: isCurrent,
+                            dense: true,
+                            leading: SizedBox(
+                              width: 58,
+                              child: Text(
+                                formatChapterTime(chapter.startMs),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: isCurrent
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: isCurrent
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              chapter.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Icon(
+                              isCurrent
+                                  ? Icons.equalizer
+                                  : Icons.play_circle_outline,
+                              size: 20,
+                            ),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              _jumpToChapter(chapter);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _jumpToChapter(AudioChapter chapter) async {
+    final controller = ref.read(audioPlayerControllerProvider.notifier);
+    await controller.seekAndPersist(Duration(milliseconds: chapter.startMs));
+    final isPlaying = ref.read(isPlayingProvider);
+    if (!isPlaying) {
+      await controller.play();
+    }
+  }
+
+  Future<void> _showJasmrMarkDialog(
+    BuildContext context,
+    AudioTrack track,
+  ) async {
+    final workId = _jasmrWorkId(track);
+    if (workId == null) return;
+
+    final manager = JasmrBookmarkManager(ref: ref, context: context);
+    await manager.showMarkDialog(
+      work: JasmrWork(id: workId, title: track.title),
+      state: JasmrUserState(
+        workId: workId,
+        progress: _currentProgress,
+        rating: _currentRating,
+      ),
+      onChanged: (newState) {
+        if (mounted) {
+          setState(() {
+            _currentProgress = newState?.progress;
+            _currentRating = newState?.rating;
+          });
+        }
+      },
+    );
+  }
+
+  void _navigateToJasmrDetail(AudioTrack track) {
+    final workId = _jasmrWorkId(track);
+    if (workId == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => JasmrWorkDetailScreen(workId: workId),
+      ),
+    );
+  }
+
   Future<void> _showMarkDialog(
-      BuildContext context, int workId, String? workTitle) async {
+    BuildContext context,
+    int workId,
+    String? workTitle,
+  ) async {
     final manager = WorkBookmarkManager(ref: ref, context: context);
 
     await manager.showMarkDialog(
@@ -1057,9 +1313,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         showDialog(
           context: context,
           barrierDismissible: false,
-          builder: (context) => const Center(
-            child: CircularProgressIndicator(),
-          ),
+          builder: (context) =>
+              const Center(child: CircularProgressIndicator()),
         );
       }
 
@@ -1071,9 +1326,7 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
         Navigator.of(context).pop();
 
         Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => WorkDetailScreen(work: work),
-          ),
+          MaterialPageRoute(builder: (context) => WorkDetailScreen(work: work)),
         );
       }
     } catch (e) {
@@ -1082,7 +1335,8 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(S.of(context).loadFailedWithError(e.toString()))),
+            content: Text(S.of(context).loadFailedWithError(e.toString())),
+          ),
         );
       }
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../models/audio_track.dart';
+import '../../services/jasmr_api_service.dart';
 import '../../utils/local_file_url.dart';
 import '../privacy_blur_cover.dart';
 
@@ -66,8 +67,11 @@ class PlayerCoverWidget extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                         child: _isLocalFile(workCoverUrl ?? track.artworkUrl)
                             ? Image.file(
-                                File(_getLocalPath(
-                                    (workCoverUrl ?? track.artworkUrl)!)),
+                                File(
+                                  _getLocalPath(
+                                    (workCoverUrl ?? track.artworkUrl)!,
+                                  ),
+                                ),
                                 fit: BoxFit.contain,
                                 errorBuilder: (context, error, stackTrace) {
                                   return Padding(
@@ -81,6 +85,12 @@ class PlayerCoverWidget extends StatelessWidget {
                               )
                             : CachedNetworkImage(
                                 imageUrl: (workCoverUrl ?? track.artworkUrl)!,
+                                httpHeaders:
+                                    JasmrApiService.needsMediaHeaders(
+                                      workCoverUrl ?? track.artworkUrl,
+                                    )
+                                    ? JasmrApiService.mediaHeaders
+                                    : null,
                                 // 使用workId作为cacheKey，与作品详情页保持一致，避免token变化导致重新下载
                                 cacheKey: track.workId != null
                                     ? 'work_cover_${track.workId}'
@@ -109,10 +119,7 @@ class PlayerCoverWidget extends StatelessWidget {
                     )
                   : Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Icon(
-                        Icons.album,
-                        size: isLandscape ? 80 : 120,
-                      ),
+                      child: Icon(Icons.album, size: isLandscape ? 80 : 120),
                     ),
             ),
           ),

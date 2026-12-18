@@ -1,0 +1,57 @@
+name: iOS Unsigned IPA
+
+# 只做一件事：把当前分支编成未签名 IPA，并挂到一个固定 tag 的 Release 上，
+# 方便直接用手机或 AltStore / SideStore / Sideloadly 下载安装。
+on:
+  push:
+    branches:
+      - jasmr-ios
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: 'stable'
+
+      - name: Get Dependencies
+        run: flutter pub get
+
+      - name: Build iOS App (Unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          rm -rf build/Payload dist
+          mkdir -p build/Payload dist
+          cp -R build/ios/iphoneos/Runner.app build/Payload/
+          (cd build && zip -qr "$GITHUB_WORKSPACE/dist/KikoFlu-ios-unsigned.ipa" Payload)
+          ls -lh dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kikoflu-ios-unsigned
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release delete ios-latest --yes --cleanup-tag || true
+          gh release create ios-latest dist/KikoFlu-ios-unsigned.ipa \
+            --title "KikoFlu iOS 未签名 IPA（Japanese ASMR 补丁版）" \
+            --notes "由 jasmr-ios 分支自动构建。未签名，需用 AltStore / SideStore / Sideloadly 以你自己的 Apple ID 自签安装。"

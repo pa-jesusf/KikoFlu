@@ -42,6 +42,7 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   final ScrollController _scrollController = ScrollController();
+  bool _isRandomStarting = false;
 
   @override
   void initState() {
@@ -56,6 +57,58 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _playRandomWork() async {
+    if (_isRandomStarting) return;
+
+    setState(() => _isRandomStarting = true);
+    SnackBarUtil.showLoading(context, S.of(context).randomPlaylistStarting);
+
+    try {
+      final work = await ref
+          .read(playlistDetailProvider(widget.playlistId).notifier)
+          .randomWork();
+
+      if (!mounted) return;
+      SnackBarUtil.hide(context);
+
+      if (work == null) {
+        SnackBarUtil.showWarning(
+          context,
+          S.of(context).playlistNoWorksDescription,
+        );
+        return;
+      }
+
+      final auth = ref.read(authProvider);
+      final host = auth.host ?? '';
+      final token = auth.token ?? '';
+      final cover = host.isEmpty
+          ? null
+          : createWorkCoverImageProvider(work: work, host: host, token: token);
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => WorkDetailScreen(
+            work: work,
+            initialCoverImageProvider: cover,
+            autoplayFirstAudio: true,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      SnackBarUtil.hide(context);
+      SnackBarUtil.showError(
+        context,
+        S.of(context).randomPlaylistFailed(e.toString()),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRandomStarting = false);
+      }
+    }
   }
 
   /// 显示删除播放列表确认对话框
@@ -127,7 +180,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
       // 显示错误提示
       SnackBarUtil.showError(
-          context, S.of(context).deleteFailedWithError(e.toString()));
+        context,
+        S.of(context).deleteFailedWithError(e.toString()),
+      );
     }
   }
 
@@ -183,7 +238,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       // 显示加载提示
       if (!mounted) return;
       SnackBarUtil.showLoading(
-          context, S.of(context).addingNWorks(workIds.length));
+        context,
+        S.of(context).addingNWorks(workIds.length),
+      );
 
       await ref
           .read(playlistDetailProvider(widget.playlistId).notifier)
@@ -196,7 +253,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
       // 显示成功提示
       SnackBarUtil.showSuccess(
-          context, S.of(context).addedNWorksSuccess(workIds.length));
+        context,
+        S.of(context).addedNWorksSuccess(workIds.length),
+      );
     } catch (e) {
       if (!mounted) return;
 
@@ -205,7 +264,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
       // 显示错误提示
       SnackBarUtil.showError(
-          context, S.of(context).addFailedWithError(e.toString()));
+        context,
+        S.of(context).addFailedWithError(e.toString()),
+      );
     }
   }
 
@@ -240,8 +301,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       SnackBarUtil.clearAll(context);
 
       // 显示成功提示，缩短显示时间
-      SnackBarUtil.showSuccess(context, S.of(context).removeSuccess,
-          duration: const Duration(seconds: 1));
+      SnackBarUtil.showSuccess(
+        context,
+        S.of(context).removeSuccess,
+        duration: const Duration(seconds: 1),
+      );
     } catch (e) {
       if (!mounted) return;
 
@@ -250,7 +314,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
       // 显示错误提示
       SnackBarUtil.showError(
-          context, S.of(context).removeFailedWithError(e.toString()));
+        context,
+        S.of(context).removeFailedWithError(e.toString()),
+      );
     }
   }
 
@@ -288,7 +354,9 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
 
       // 显示错误提示
       SnackBarUtil.showError(
-          context, S.of(context).saveFailedWithError(e.toString()));
+        context,
+        S.of(context).saveFailedWithError(e.toString()),
+      );
     }
   }
 
@@ -299,6 +367,17 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return Scaffold(
       appBar: ScrollableAppBar(
         actions: [
+          IconButton(
+            icon: _isRandomStarting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.shuffle),
+            tooltip: S.of(context).randomPlay,
+            onPressed: _isRandomStarting ? null : _playRandomWork,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () {
@@ -315,9 +394,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         tooltip: S.of(context).addWorks,
         child: const Icon(Icons.add),
       ),
-      body: ScrollNotificationObserver(
-        child: _buildBody(state),
-      ),
+      body: ScrollNotificationObserver(child: _buildBody(state)),
     );
   }
 
@@ -341,8 +418,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             Text(
               state.error!,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -362,15 +439,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final auth = ref.watch(authProvider.select(
-      (value) => (
-        host: value.host ?? '',
-        token: value.token ?? '',
-        userName: value.currentUser?.name ?? '',
+    final auth = ref.watch(
+      authProvider.select(
+        (value) => (
+          host: value.host ?? '',
+          token: value.token ?? '',
+          userName: value.currentUser?.name ?? '',
+        ),
       ),
-    ));
-    final notifier =
-        ref.read(playlistDetailProvider(widget.playlistId).notifier);
+    );
+    final notifier = ref.read(
+      playlistDetailProvider(widget.playlistId).notifier,
+    );
     final isOwner = state.metadata?.userName == auth.userName;
     final layoutType = ref.watch(playlistDisplayProvider);
     final isMasonry = layoutType == PlaylistLayoutType.masonry;
@@ -378,9 +458,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final spacing = isLandscape ? 24.0 : 8.0;
     final crossAxisCount = isMasonry
-        ? ref.watch(workCardDisplayProvider).applyCardSize(
-              ResponsiveGridHelper.getBigGridCrossAxisCount(context),
-            )
+        ? ref
+              .watch(workCardDisplayProvider)
+              .applyCardSize(
+                ResponsiveGridHelper.getBigGridCrossAxisCount(context),
+              )
         : 1;
     final contentPadding = isMasonry ? spacing : 8.0;
 
@@ -458,8 +540,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             Text(
               S.of(context).playlistNoWorksDescription,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -547,11 +629,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final httpHeaders = StorageService.serverCookieHeaders;
     final initialCoverImageProvider = host.isEmpty
         ? null
-        : createWorkCoverImageProvider(
-            work: work,
-            host: host,
-            token: token,
-          );
+        : createWorkCoverImageProvider(work: work, host: host, token: token);
 
     return InkWell(
       onTap: () {

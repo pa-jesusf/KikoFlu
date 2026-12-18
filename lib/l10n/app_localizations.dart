@@ -2328,6 +2328,144 @@ abstract class S {
   /// **'Refresh'**
   String get refresh;
 
+  /// No description provided for @randomPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Random play'**
+  String get randomPlay;
+
+  /// No description provided for @randomPlaylistStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Picking a random work…'**
+  String get randomPlaylistStarting;
+
+  /// No description provided for @randomPlaylistFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Random play failed: {error}'**
+  String randomPlaylistFailed(String error);
+
+  /// No description provided for @sourceAsmrOne.
+  ///
+  /// In en, this message translates to:
+  /// **'ASMR.one'**
+  String get sourceAsmrOne;
+
+  /// No description provided for @sourceJapaneseAsmr.
+  ///
+  /// In en, this message translates to:
+  /// **'Japanese ASMR'**
+  String get sourceJapaneseAsmr;
+
+  /// No description provided for @jasmrLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'JASMR Favorites'**
+  String get jasmrLibrary;
+
+  /// No description provided for @jasmrChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters ({count})'**
+  String jasmrChapters(int count);
+
+  /// No description provided for @jasmrNoChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'No chapter timestamps were found for this work.'**
+  String get jasmrNoChapters;
+
+  /// No description provided for @jasmrOpenSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Open source page'**
+  String get jasmrOpenSource;
+
+  /// No description provided for @jasmrPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get jasmrPlay;
+
+  /// No description provided for @jasmrResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get jasmrResume;
+
+  /// No description provided for @jasmrSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search RJ code, title, CV…'**
+  String get jasmrSearchHint;
+
+  /// No description provided for @jasmrSearchHot.
+  ///
+  /// In en, this message translates to:
+  /// **'Popular searches'**
+  String get jasmrSearchHot;
+
+  /// No description provided for @jasmrSearchTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Japanese ASMR by RJ code, title, voice actor or circle.'**
+  String get jasmrSearchTip;
+
+  /// No description provided for @jasmrAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get jasmrAll;
+
+  /// No description provided for @jasmrNoLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'No local favorites yet. Open a work and tap the bookmark button to save it here.'**
+  String get jasmrNoLibrary;
+
+  /// No description provided for @jasmrCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get jasmrCategory;
+
+  /// No description provided for @jasmrCategoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Sleep, Story, Favorite'**
+  String get jasmrCategoryHint;
+
+  /// No description provided for @jasmrEditMark.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark'**
+  String get jasmrEditMark;
+
+  /// No description provided for @jasmrSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved locally'**
+  String get jasmrSaved;
+
+  /// No description provided for @jasmrLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get jasmrLoadMore;
+
+  /// No description provided for @jasmrNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching works'**
+  String get jasmrNoResults;
+
+  /// No description provided for @jasmrAudioUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No playable audio address was found for this work.'**
+  String get jasmrAudioUnavailable;
+
   /// No description provided for @playlistPrivacyPrivate.
   ///
   /// In en, this message translates to:

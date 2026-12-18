@@ -45,10 +45,7 @@ class FileExplorerController {
     final state = _state;
     if (state == null) return;
 
-    await state._loadWorkTree(
-      forceRefresh: forceRefresh,
-      propagateError: true,
-    );
+    await state._loadWorkTree(forceRefresh: forceRefresh, propagateError: true);
   }
 
   void _attach(_FileExplorerWidgetState state) {
@@ -65,11 +62,13 @@ class FileExplorerController {
 class FileExplorerWidget extends ConsumerStatefulWidget {
   final Work work;
   final FileExplorerController? controller;
+  final bool autoplayFirstAudio;
 
   const FileExplorerWidget({
     super.key,
     required this.work,
     this.controller,
+    this.autoplayFirstAudio = false,
   });
 
   @override
@@ -88,14 +87,14 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
   StreamSubscription<List<DownloadTask>>? _downloadTasksSubscription;
   int _loadGeneration = 0;
   int _downloadScanGeneration = 0;
+  bool _autoplayTriggered = false;
 
   FilePreviewResolver get _previewResolver => FilePreviewResolver(
-        downloadRootPath: () async {
-          final downloadDir =
-              await DownloadService.instance.getDownloadDirectory();
-          return downloadDir.path;
-        },
-      );
+    downloadRootPath: () async {
+      final downloadDir = await DownloadService.instance.getDownloadDirectory();
+      return downloadDir.path;
+    },
+  );
 
   DownloadedFileStateScanner get _downloadedFileScanner {
     final downloadService = DownloadService.instance;
@@ -122,8 +121,9 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
 
   final VideoFileOpener _videoFileOpener = VideoFileOpener();
   final SubtitleMatchLoader _subtitleMatchLoader = const SubtitleMatchLoader();
-  final FileExplorerTapResolver _tapResolver =
-      const FileExplorerTapResolver(videoBeforeAudio: true);
+  final FileExplorerTapResolver _tapResolver = const FileExplorerTapResolver(
+    videoBeforeAudio: true,
+  );
   final AudioPlaybackPlanBuilder _audioPlaybackPlanBuilder =
       const AudioPlaybackPlanBuilder();
   final FileNameTranslationController _translationController =
@@ -213,6 +213,15 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
       setState(() {
         _identifyAndExpandMainFolder();
       });
+
+      if (widget.autoplayFirstAudio && !_autoplayTriggered) {
+        _autoplayTriggered = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _playFirstAvailableAudio();
+          }
+        });
+      }
     } catch (e) {
       if (!_isCurrentLoad(generation)) return;
       setState(() {
@@ -259,7 +268,8 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
         ..addAll(matches);
 
       _log.captureOutput(
-          '[FileExplorer] 字幕库匹配: ${_audioWithLibrarySubtitles.length} 个音频文件有字幕');
+        '[FileExplorer] 字幕库匹配: ${_audioWithLibrarySubtitles.length} 个音频文件有字幕',
+      );
     } catch (e) {
       _log.captureOutput('[FileExplorer] 检查字幕库失败: $e');
     }
@@ -283,7 +293,8 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
     _expandedFolders.addAll(mainFolder.expandedPaths);
     if (mainFolder.path.isNotEmpty) {
       _log.captureOutput(
-          '[FileExplorer] 识别到主文件夹 $_mainFolderPath (音频:${mainFolder.audioCount}, 文本:${mainFolder.textCount})');
+        '[FileExplorer] 识别到主文件夹 $_mainFolderPath (音频:${mainFolder.audioCount}, 文本:${mainFolder.textCount})',
+      );
     }
   }
 
@@ -298,13 +309,50 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
     });
   }
 
+  ({dynamic file, String parentPath})? _findFirstAudio(
+    List<dynamic> items,
+    String parentPath,
+  ) {
+    for (final item in items) {
+      if (FileTreeUtils.isAudio(item)) {
+        return (file: item, parentPath: parentPath);
+      }
+
+      if (FileTreeUtils.isFolder(item)) {
+        final children = FileTreeUtils.childrenOf(item);
+        if (children == null || children.isEmpty) continue;
+
+        final childPath = FileTreeUtils.itemPath(parentPath, item);
+        final found = _findFirstAudio(children, childPath);
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _playFirstAvailableAudio() async {
+    final mainFolderPath = _mainFolderPath ?? '';
+    final mainFolderItems = FileTreeUtils.findFolderChildren(
+      _rootFiles,
+      mainFolderPath,
+    );
+
+    final target =
+        _findFirstAudio(mainFolderItems, mainFolderPath) ??
+        _findFirstAudio(_rootFiles, '');
+
+    if (target == null) return;
+    _playAudioFile(target.file, target.parentPath);
+  }
+
   void _playAudioFile(dynamic audioFile, String parentPath) async {
     final l10n = S.of(context);
     final authState = ref.read(authProvider);
     final host = authState.host ?? '';
     final token = authState.token ?? '';
-    final coverUrl =
-        host.isEmpty ? null : widget.work.getCoverImageUrl(host, token: token);
+    final coverUrl = host.isEmpty
+        ? null
+        : widget.work.getCoverImageUrl(host, token: token);
     final title = FileTreeUtils.titleOf(audioFile, defaultValue: l10n.unknown);
 
     // 获取当前作品的完整文件树（用于字幕查找）
@@ -313,10 +361,9 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
       final allFiles = await apiService.getWorkTracks(widget.work.id);
 
       // 只在播放音频时更新全局文件列表，这样字幕才能正确关联
-      ref.read(fileListControllerProvider.notifier).updateFiles(
-            allFiles,
-            workId: widget.work.id,
-          );
+      ref
+          .read(fileListControllerProvider.notifier)
+          .updateFiles(allFiles, workId: widget.work.id);
     } catch (e) {
       _log.captureOutput('获取完整文件树失败 $e');
       // 即使获取失败也继续播放，只是可能没有字幕
@@ -324,8 +371,9 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
 
     if (!mounted) return;
 
-    final playlistMode =
-        await ref.read(audioTapPlaylistModeProvider.notifier).getMode();
+    final playlistMode = await ref
+        .read(audioTapPlaylistModeProvider.notifier)
+        .getMode();
     if (!mounted) return;
     final plan = await _audioPlaybackPlanBuilder.build(
       fileTree: _rootFiles,
@@ -368,7 +416,9 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
         _log.captureOutput('播放队列包含 ${queue.tracks.length} 个文件');
 
         try {
-          await ref.read(audioPlayerControllerProvider.notifier).playTracks(
+          await ref
+              .read(audioPlayerControllerProvider.notifier)
+              .playTracks(
                 queue.tracks,
                 startIndex: queue.startIndex,
                 work: widget.work,
@@ -377,10 +427,7 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
         } catch (e) {
           _log.captureOutput('播放音频失败: $e');
           if (mounted) {
-            SnackBarUtil.showError(
-              context,
-              l10n.playbackFailed(e.toString()),
-            );
+            SnackBarUtil.showError(context, l10n.playbackFailed(e.toString()));
           }
         }
     }
@@ -402,10 +449,9 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
       subtitleTitle: title,
       currentAudioTitle: currentTrack?.title,
       loadSubtitle: (file, {required workId}) {
-        return ref.read(lyricControllerProvider.notifier).loadLyricManually(
-              file,
-              workId: workId,
-            );
+        return ref
+            .read(lyricControllerProvider.notifier)
+            .loadLyricManually(file, workId: workId);
       },
       isMounted: () => mounted,
       successDuration: const Duration(seconds: 3),
@@ -469,10 +515,7 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
     await _previewDocumentFile(file, isPdf: true);
   }
 
-  Future<void> _previewDocumentFile(
-    dynamic file, {
-    required bool isPdf,
-  }) async {
+  Future<void> _previewDocumentFile(dynamic file, {required bool isPdf}) async {
     final authState = ref.read(authProvider);
     final host = authState.host ?? '';
     final token = authState.token ?? '';
@@ -561,10 +604,7 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
         _handleVideoOpenResult(result);
         return;
       case PreviewVideoTargetStatus.missingId:
-        SnackBarUtil.showError(
-          context,
-          S.of(context).cannotPlayVideoMissingId,
-        );
+        SnackBarUtil.showError(context, S.of(context).cannotPlayVideoMissingId);
         return;
       case PreviewVideoTargetStatus.missingParams:
         SnackBarUtil.showError(
@@ -632,8 +672,10 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
       onRetry: _loadWorkTree,
       title: _translationController.showTranslation
           ? S
-              .of(context)
-              .resourceFilesTranslated(_translationController.translationCount)
+                .of(context)
+                .resourceFilesTranslated(
+                  _translationController.translationCount,
+                )
           : S.of(context).resourceFiles,
       trailing: TranslationToggleButton(
         isTranslated: _translationController.showTranslation,
@@ -673,10 +715,7 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
 
     return Text(
       durationText,
-      style: TextStyle(
-        fontSize: 11,
-        color: Colors.grey[600],
-      ),
+      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
     );
   }
 
@@ -702,26 +741,28 @@ class _FileExplorerWidgetState extends ConsumerState<FileExplorerWidget> {
     }
 
     final l10n = S.of(context);
-    final generation =
-        _translationController.beginBulkTranslation(l10n.preparingTranslation);
+    final generation = _translationController.beginBulkTranslation(
+      l10n.preparingTranslation,
+    );
     setState(() {});
 
     try {
-      final result = await FileNameTranslationService(
-        translate: TranslationService().translate,
-      ).translateFileTree(
-        fileTree: _rootFiles,
-        onProgress: (current, total) {
-          final updated = _translationController.updateBulkProgress(
-            generation,
-            l10n.translatingProgress(current, total),
+      final result =
+          await FileNameTranslationService(
+            translate: TranslationService().translate,
+          ).translateFileTree(
+            fileTree: _rootFiles,
+            onProgress: (current, total) {
+              final updated = _translationController.updateBulkProgress(
+                generation,
+                l10n.translatingProgress(current, total),
+              );
+              if (updated && mounted) setState(() {});
+            },
+            onChunkError: (index, error) {
+              _log.captureOutput('[FileExplorer] 翻译块 $index 失败: $error');
+            },
           );
-          if (updated && mounted) setState(() {});
-        },
-        onChunkError: (index, error) {
-          _log.captureOutput('[FileExplorer] 翻译块 $index 失败: $error');
-        },
-      );
 
       if (!mounted) return;
 

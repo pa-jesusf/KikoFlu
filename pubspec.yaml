@@ -37,7 +37,7 @@ dependencies:
   just_audio_media_kit:
     path: third_party/just_audio_media_kit
   media_kit: ^1.2.0
-  media_kit_libs_windows_audio: ^1.0.9
+  media_kit_libs_windows_video: ^1.0.11
   media_kit_libs_linux: ^1.1.5
   # Includes the upstream Darwin Now Playing fixes queued for audio_service
   # 0.18.20, without pulling the unrelated AGP 9 migration.
@@ -68,6 +68,7 @@ dependencies:
   json_annotation: ^4.8.1
   equatable: ^2.0.5
   crypto: ^3.0.3
+  html: ^0.15.4
   
   # Permissions
   permission_handler: ^11.1.0

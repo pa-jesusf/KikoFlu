@@ -16,6 +16,9 @@ import '../utils/l10n_extensions.dart';
 import '../utils/system_ui_style.dart';
 import '../utils/ui_tokens.dart';
 import '../widgets/async_state_view.dart';
+import '../providers/content_source_provider.dart';
+import '../widgets/source_switch_bar.dart';
+import 'jasmr_browse_view.dart';
 
 class WorksScreen extends ConsumerStatefulWidget {
   const WorksScreen({super.key});
@@ -78,7 +81,8 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
 
   void _showSortDialog(BuildContext context) {
     final displayMode = ref.read(worksProvider).displayMode;
-    final isRecommendMode = displayMode == DisplayMode.popular ||
+    final isRecommendMode =
+        displayMode == DisplayMode.popular ||
         displayMode == DisplayMode.recommended;
 
     if (isRecommendMode) {
@@ -208,33 +212,67 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context); // 必须调用以保持状态
-    ref.listen<WorksState>(
-      worksProvider,
-      (previous, next) {
-        if (!mounted) return;
-        if (previous == null) return;
-        if (previous.displayMode == next.displayMode) return;
+    ref.listen<WorksState>(worksProvider, (previous, next) {
+      if (!mounted) return;
+      if (previous == null) return;
+      if (previous.displayMode == next.displayMode) return;
 
-        final prevIndex = DisplayMode.values.indexOf(previous.displayMode);
-        final nextIndex = DisplayMode.values.indexOf(next.displayMode);
+      final prevIndex = DisplayMode.values.indexOf(previous.displayMode);
+      final nextIndex = DisplayMode.values.indexOf(next.displayMode);
 
-        setState(() {
-          _slideDirection = nextIndex >= prevIndex ? 1 : -1;
-        });
+      setState(() {
+        _slideDirection = nextIndex >= prevIndex ? 1 : -1;
+      });
 
-        _restoreScrollPosition(next.displayMode);
-      },
-    );
+      _restoreScrollPosition(next.displayMode);
+    });
     final worksState = ref.watch(worksProvider);
-    final isRecommendMode = worksState.displayMode == DisplayMode.popular ||
+    final isRecommendMode =
+        worksState.displayMode == DisplayMode.popular ||
         worksState.displayMode == DisplayMode.recommended;
+    final contentSource = ref.watch(contentSourceProvider);
 
     final horizontalPadding = FloatingToolbarLayout.horizontalPadding(context);
     final topPadding = MediaQuery.paddingOf(context).top;
-    final toolbarTop = topPadding + 8;
+    final toolbarTop = topPadding + 8 + 42;
     final contentTopPadding = toolbarTop + 56;
-    final systemOverlayStyle =
-        transparentSystemBarsForBrightness(Theme.of(context).brightness);
+    final systemOverlayStyle = transparentSystemBarsForBrightness(
+      Theme.of(context).brightness,
+    );
+
+    if (contentSource == ContentSource.japaneseAsmr) {
+      return AnnotatedRegion(
+        value: systemOverlayStyle,
+        child: Scaffold(
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: JasmrBrowseView(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    topPadding + 54,
+                    horizontalPadding,
+                    96,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ProgressiveTopScrim(height: topPadding + 58),
+              ),
+              Positioned(
+                top: topPadding + 8,
+                left: horizontalPadding,
+                right: horizontalPadding,
+                child: const SourceSwitchBar(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return AnnotatedRegion(
       value: systemOverlayStyle,
@@ -284,7 +322,13 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
               top: 0,
               left: 0,
               right: 0,
-              child: ProgressiveTopScrim(height: topPadding + 72),
+              child: ProgressiveTopScrim(height: topPadding + 114),
+            ),
+            Positioned(
+              top: topPadding + 8,
+              left: horizontalPadding,
+              right: horizontalPadding,
+              child: const SourceSwitchBar(),
             ),
             Positioned(
               top: toolbarTop,
@@ -337,8 +381,9 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
     WorksState worksState, {
     required bool isRecommendMode,
   }) {
-    final subtitleMode =
-        SubtitleFilterMode.fromValue(worksState.subtitleFilter);
+    final subtitleMode = SubtitleFilterMode.fromValue(
+      worksState.subtitleFilter,
+    );
     return [
       FloatingFeedToolAction(
         icon: _getLayoutIcon(worksState.layoutType),
@@ -366,10 +411,7 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
     return _buildLayoutView(worksState, padding);
   }
 
-  Widget _buildLayoutView(
-    WorksState worksState,
-    EdgeInsetsGeometry padding,
-  ) {
+  Widget _buildLayoutView(WorksState worksState, EdgeInsetsGeometry padding) {
     final notifier = ref.read(worksProvider.notifier);
     return WorksGridView(
       // 新账号的首屏可能与旧账号相同，不能复用旧列表的翻页去重记录。
@@ -386,8 +428,9 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
       hasMore: worksState.hasMore,
       error: worksState.error,
       loadMoreError: worksState.loadMoreError,
-      onLoadMore:
-          worksState.displayMode == DisplayMode.all ? null : notifier.loadMore,
+      onLoadMore: worksState.displayMode == DisplayMode.all
+          ? null
+          : notifier.loadMore,
       onRetry: notifier.refresh,
       onRefresh: worksState.works.isEmpty ? null : notifier.refresh,
       pagination: worksState.displayMode == DisplayMode.all
@@ -405,15 +448,17 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
               scrollCurve: Curves.easeInOut,
               extraBuilder: worksState.rawWorks.length > worksState.works.length
                   ? (context) => Text(
-                        S.of(context).pageExcludedNWorks(
-                              worksState.rawWorks.length -
-                                  worksState.works.length,
-                            ),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      )
+                      S
+                          .of(context)
+                          .pageExcludedNWorks(
+                            worksState.rawWorks.length -
+                                worksState.works.length,
+                          ),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    )
                   : null,
             )
           : null,
@@ -437,8 +482,8 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
         message: Text(
           error.toString(),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           textAlign: TextAlign.center,
         ),
         action: ElevatedButton.icon(
@@ -460,8 +505,8 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
         message: Text(
           S.of(context).checkNetworkOrRetry,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
       endBuilder: (context) => Padding(
@@ -489,7 +534,9 @@ class _WorksScreenState extends ConsumerState<WorksScreen>
             if (worksState.rawWorks.length > worksState.works.length) ...[
               const SizedBox(height: 8),
               Text(
-                S.of(context).excludedNWorks(
+                S
+                    .of(context)
+                    .excludedNWorks(
                       worksState.rawWorks.length - worksState.works.length,
                     ),
                 style: TextStyle(
