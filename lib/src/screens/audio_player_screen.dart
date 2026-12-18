@@ -470,53 +470,60 @@ class _AudioPlayerScreenState extends ConsumerState<AudioPlayerScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Consumer(
-                      builder: (context, ref, child) {
-                        final lyricState = ref.watch(lyricControllerProvider);
-                        final hasLyrics = lyricState.lyrics.isNotEmpty;
+                    // 标题/歌词区块必须是可收缩的，否则在较矮的窗口里会与
+                    // 下方播放控制一起撑破 Column（RenderFlex overflow，
+                    // 表现为底部黄色条纹且控制按钮点不到）。
+                    Flexible(
+                      child: Consumer(
+                        builder: (context, ref, child) {
+                          final lyricState = ref.watch(lyricControllerProvider);
+                          final hasLyrics = lyricState.lyrics.isNotEmpty;
 
-                        return GestureDetector(
-                          onTap: hasLyrics
-                              ? () {
-                                  setState(() {
-                                    _showLyricView = true;
-                                  });
-                                }
-                              : null,
-                          child: SingleChildScrollView(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  track.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                if (track.artist != null)
+                          return GestureDetector(
+                            onTap: hasLyrics
+                                ? () {
+                                    setState(() {
+                                      _showLyricView = true;
+                                    });
+                                  }
+                                : null,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
                                   Text(
-                                    track.artist!,
-                                    style: Theme.of(context).textTheme.bodyLarge
-                                        ?.copyWith(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                        ),
+                                    track.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall
+                                        ?.copyWith(fontWeight: FontWeight.bold),
                                     textAlign: TextAlign.center,
-                                    maxLines: 2,
+                                    maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                LyricDisplay(albumName: track.album),
-                              ],
+                                  const SizedBox(height: 2),
+                                  if (track.artist != null)
+                                    Text(
+                                      track.artist!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  LyricDisplay(albumName: track.album),
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                     const SizedBox(height: 4),
                   ],
