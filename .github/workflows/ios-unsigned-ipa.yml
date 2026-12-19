@@ -6,6 +6,9 @@ on:
   push:
     branches:
       - jasmr-ios
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
