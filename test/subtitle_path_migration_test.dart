@@ -717,10 +717,14 @@ void main() {
       expect(a, isNot(b));
       final first = (await db.query('subtitle_files', orderBy: 'id')).first;
       await storage.rename(a, '新é.lrc');
-      final renamed = policy.absolutePath(root, '已保存/新é.lrc');
+      final renamed = policy.absolutePath(root, '已保存/新é.lrc', context: fs.path);
       await fs.directory('$root/target').create();
       await storage.move(renamed, '$root/target');
-      final moved = policy.absolutePath(root, 'target/新é.lrc');
+      final moved = policy.absolutePath(
+        root,
+        'target/新é.lrc',
+        context: fs.path,
+      );
       expect(await storage.readBytes(moved), [1, 2, 3]);
       expect(
         (await db.query(
@@ -1011,6 +1015,10 @@ void main() {
   test(
     'large library crosses SQLite pages without losing paths or metadata',
     () async {
+      // Durability is covered by the process-loss tests. About 1,800 fully
+      // synced commits here exceed the 30 s timeout on the Windows runner.
+      await db.execute('PRAGMA synchronous=OFF');
+      await db.rawQuery('PRAGMA journal_mode=MEMORY');
       final batch = db.batch();
       for (var i = 0; i < 600; i++) {
         final relative = '已解析/RJ123456/が/$i-é.lrc';
