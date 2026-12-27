@@ -22,6 +22,7 @@ import 'src/screens/main_screen.dart';
 import 'src/widgets/desktop_floating_lyric.dart';
 import 'src/utils/theme.dart';
 import 'src/services/storage_service.dart';
+import 'src/services/linux_window_service.dart';
 import 'src/services/subtitle_library_service.dart';
 import 'src/services/proxy_config.dart';
 import 'src/services/account_database.dart';
@@ -298,6 +299,9 @@ void main(List<String> args) async {
   // Set minimum window size for desktop platforms
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     await windowManager.ensureInitialized();
+    if (Platform.isLinux) {
+      await LinuxWindowService.instance.initialize();
+    }
 
     final windowOptions = createDesktopWindowOptions(
       isWindows: Platform.isWindows,
@@ -390,7 +394,7 @@ class _KikoeruAppState extends ConsumerState<KikoeruApp>
       _appearanceService.addListener(_handleAppearanceChanged);
       unawaited(_initializeMacOSAppearance());
     }
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (Platform.isWindows || Platform.isMacOS) {
       windowManager.addListener(this);
     }
     // Initialize audio and video services
@@ -434,7 +438,7 @@ class _KikoeruAppState extends ConsumerState<KikoeruApp>
     if (Platform.isMacOS) {
       _appearanceService.removeListener(_handleAppearanceChanged);
     }
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (Platform.isWindows || Platform.isMacOS) {
       windowManager.removeListener(this);
     }
     super.dispose();
@@ -443,6 +447,7 @@ class _KikoeruAppState extends ConsumerState<KikoeruApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    if (Platform.isLinux && LinuxWindowService.instance.closing) return;
     final isForegroundActive = state == AppLifecycleState.resumed;
     AudioHapticsService.instance.setForegroundActive(isForegroundActive);
 
@@ -462,7 +467,7 @@ class _KikoeruAppState extends ConsumerState<KikoeruApp>
     // 桌面端关闭窗口时 flush 播放历史
     await PlaybackHistoryService.instance.flushNow(reason: FlushReason.dispose);
     await AudioPlayerService.instance.persistPlaybackPosition();
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (Platform.isWindows || Platform.isMacOS) {
       // 关闭主窗口时，同时关闭悬浮字幕窗口
       await FloatingLyricService.instance.hide();
     }
