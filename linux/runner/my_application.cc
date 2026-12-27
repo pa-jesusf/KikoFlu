@@ -12,6 +12,8 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  gboolean first_frame_received;
+  GtkWindow* main_window;  // Weak. The active window may be the floating lyric.
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -54,6 +56,7 @@ static void apply_application_icon(GtkWindow* window) {
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  self->first_frame_received = TRUE;
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
@@ -77,11 +80,34 @@ static void secondary_window_added(GtkApplication*,
   gtk_widget_set_app_paintable(widget, TRUE);
 }
 
+// A hidden subtitle window keeps GtkApplication alive after the main window
+// closes. Detach secondary windows without destroying their Flutter views.
+static void main_window_destroyed(GtkWindow*, MyApplication* self) {
+  GtkApplication* app = GTK_APPLICATION(self);
+  g_autoptr(GList) windows = g_list_copy(gtk_application_get_windows(app));
+  for (GList* link = windows; link != nullptr; link = link->next) {
+    GtkWindow* window = GTK_WINDOW(link->data);
+    if (window != self->main_window) {
+      gtk_window_set_application(window, nullptr);
+    }
+  }
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  if (self->main_window != nullptr) {
+    // During startup Flutter will show the window when its first frame is ready.
+    if (self->first_frame_received) {
+      gtk_window_present(self->main_window);
+    }
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  g_set_weak_pointer(&self->main_window, window);
+  g_signal_connect(window, "destroy", G_CALLBACK(main_window_destroyed), self);
   apply_application_icon(window);
   g_signal_connect(application, "window-added",
                    G_CALLBACK(secondary_window_added), nullptr);
@@ -151,6 +177,22 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
+// GTK 3 forwards DESKTOP_STARTUP_ID. Prefer a Wayland launcher's activation
+// token when present, without sending two desktop-startup-id entries.
+static void my_application_add_platform_data(GApplication* application,
+                                             GVariantBuilder* builder) {
+  const gchar* token = g_getenv("XDG_ACTIVATION_TOKEN");
+  if (token != nullptr && *token != '\0' && g_utf8_validate(token, -1, nullptr) &&
+      g_getenv("WAYLAND_DISPLAY") != nullptr &&
+      g_strcmp0(g_getenv("GDK_BACKEND"), "x11") != 0) {
+    g_variant_builder_add(builder, "{sv}", "desktop-startup-id",
+                          g_variant_new_string(token));
+    return;
+  }
+  G_APPLICATION_CLASS(my_application_parent_class)
+      ->add_platform_data(application, builder);
+}
+
 // Implements GApplication::local_command_line.
 static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
@@ -193,12 +235,15 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  g_clear_weak_pointer(&self->main_window);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
 static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
+  G_APPLICATION_CLASS(klass)->add_platform_data =
+      my_application_add_platform_data;
   G_APPLICATION_CLASS(klass)->local_command_line =
       my_application_local_command_line;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
@@ -216,6 +261,5 @@ MyApplication* my_application_new() {
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID, nullptr));
 }
