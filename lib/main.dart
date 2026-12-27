@@ -287,6 +287,7 @@ void main(List<String> args) async {
   // by just_audio and should stay on its Media3/AudioTrack backend.
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     await _configureMpv();
+    if (Platform.isLinux) JustAudioMediaKit.title = 'KikoFlu';
     JustAudioMediaKit.ensureInitialized();
   }
 
