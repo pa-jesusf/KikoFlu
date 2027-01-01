@@ -135,6 +135,16 @@ class AudioPlayerController extends StateNotifier<AudioPlayerState> {
       },
     );
 
+    // 监听允许与其他应用同时播放设置变化（仅 Android 生效）
+    _ref.listen<bool>(
+      allowSimultaneousPlaybackProvider,
+      (previous, next) {
+        if (previous != next) {
+          _service.updateSimultaneousPlaybackEnabled(next);
+        }
+      },
+    );
+
     _ref.listen<AudioHapticsSettings>(
       audioHapticsSettingsProvider,
       (previous, next) {
@@ -198,6 +208,9 @@ class AudioPlayerController extends StateNotifier<AudioPlayerState> {
 
     await _service.updateAudioSessionConfig(
       _ref.read(audioPassthroughProvider),
+    );
+    await _service.updateSimultaneousPlaybackEnabled(
+      _ref.read(allowSimultaneousPlaybackProvider),
     );
     await _service.updateAudioGain(
       _ref.read(audioGainSettingsProvider).decibels,

@@ -2220,6 +2220,18 @@ abstract class S {
   /// **'Audio passthrough mode disabled'**
   String get audioPassthroughDisabled;
 
+  /// No description provided for @allowSimultaneousPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow simultaneous playback with other apps'**
+  String get allowSimultaneousPlayback;
+
+  /// No description provided for @allowSimultaneousPlaybackDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not pause for or get interrupted by other apps. Calls may overlap audio; unplugging headphones pauses playback.'**
+  String get allowSimultaneousPlaybackDesc;
+
   /// No description provided for @tagVoteSupport.
   ///
   /// In en, this message translates to:

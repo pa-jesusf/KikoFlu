@@ -13,6 +13,7 @@ import java.net.URI
 class MainActivity : AudioServiceActivity() {
     private var floatingLyricPlugin: FloatingLyricPlugin? = null
     private var audioHapticsBridge: AudioHapticsBridge? = null
+    private var audioNoisyBridge: AudioNoisyBridge? = null
     private var subtitleDirectoryPicker: SubtitleDirectoryPicker? = null
     private val screenAwakeChannelName = "com.meteor.kikoeruflutter/screen_awake"
     private val systemProxyChannelName = "com.meteor.kikoeruflutter/system_proxy"
@@ -30,6 +31,10 @@ class MainActivity : AudioServiceActivity() {
         channel.setMethodCallHandler(floatingLyricPlugin)
         audioHapticsBridge = AudioHapticsBridge(
             context = this,
+            messenger = flutterEngine.dartExecutor.binaryMessenger
+        )
+        audioNoisyBridge = AudioNoisyBridge(
+            context = applicationContext,
             messenger = flutterEngine.dartExecutor.binaryMessenger
         )
         subtitleDirectoryPicker = SubtitleDirectoryPicker(
@@ -109,6 +114,9 @@ class MainActivity : AudioServiceActivity() {
         // floatingLyricPlugin?.cleanup()
         audioHapticsBridge?.dispose()
         audioHapticsBridge = null
+        // 拔耳机广播桥挂在 applicationContext 上，Activity 销毁后仍需保护后台播放；
+        // 这里只释放 Activity 侧引用，注销由 Dart 的 stopListening 或进程退出负责。
+        audioNoisyBridge = null
         subtitleDirectoryPicker?.dispose()
         subtitleDirectoryPicker = null
         super.onDestroy()

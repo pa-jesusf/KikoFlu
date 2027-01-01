@@ -1144,6 +1144,13 @@ class SJa extends S {
   String get audioPassthroughDisabled => 'オーディオパススルーモードを無効にしました';
 
   @override
+  String get allowSimultaneousPlayback => '他のアプリと同時再生を許可';
+
+  @override
+  String get allowSimultaneousPlaybackDesc =>
+      '他のアプリと音声を共有し、割り込みでも一時停止しません。通話中は重なる場合がありますが、イヤホンを外すと一時停止します';
+
+  @override
   String get tagVoteSupport => '賛成';
 
   @override
