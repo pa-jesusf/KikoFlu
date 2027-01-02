@@ -518,6 +518,8 @@
   "exclusiveModeEnabled": "Exclusive mode enabled (restart required)",
   "audioPassthroughEnabled": "Audio passthrough mode enabled",
   "audioPassthroughDisabled": "Audio passthrough mode disabled",
+  "allowSimultaneousPlayback": "Allow simultaneous playback with other apps",
+  "allowSimultaneousPlaybackDesc": "Do not pause for or get interrupted by other apps. Calls may overlap audio; unplugging headphones pauses playback.",
 
   "tagVoteSupport": "Support",
   "tagVoteOppose": "Oppose",

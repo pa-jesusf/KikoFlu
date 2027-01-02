@@ -586,6 +586,19 @@ class PreferencesScreen extends ConsumerWidget {
                     }
                   },
                 ),
+              if (Theme.of(context).platform == TargetPlatform.android)
+                SettingsSwitchTile(
+                  icon: Icons.library_music_outlined,
+                  title: S.of(context).allowSimultaneousPlayback,
+                  subtitle: S.of(context).allowSimultaneousPlaybackDesc,
+                  subtitleStyle: const TextStyle(fontSize: 12),
+                  value: ref.watch(allowSimultaneousPlaybackProvider),
+                  onChanged: (value) {
+                    ref
+                        .read(allowSimultaneousPlaybackProvider.notifier)
+                        .toggle(value);
+                  },
+                ),
             ],
           ),
           const SizedBox(height: 16),

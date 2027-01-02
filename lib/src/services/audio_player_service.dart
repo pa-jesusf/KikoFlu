@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
 import '../models/audio_track.dart';
@@ -26,6 +28,27 @@ import '../utils/local_file_url.dart';
 
 final _log = LogService.instance;
 
+/// 音频会话焦点操作抽象，便于在单元测试中替换真实 `audio_session` 通道。
+@visibleForTesting
+abstract interface class AudioFocusSession {
+  Future<bool> setActive(bool active);
+  Stream<AudioInterruptionEvent> get interruptionEventStream;
+}
+
+class _AudioSessionFocusSession implements AudioFocusSession {
+  @override
+  Future<bool> setActive(bool active) async {
+    final session = await AudioSession.instance;
+    return session.setActive(active);
+  }
+
+  @override
+  Stream<AudioInterruptionEvent> get interruptionEventStream =>
+      Stream<AudioSession>.fromFuture(AudioSession.instance).asyncExpand(
+        (session) => session.interruptionEventStream,
+      );
+}
+
 class AudioPlayerService {
   static AudioPlayerService? _instance;
   static AudioPlayerService get instance =>
@@ -38,10 +61,14 @@ class AudioPlayerService {
         audioPipeline: AudioPipeline(
           androidAudioEffects: [_androidLoudnessEnhancer!],
         ),
+        // 音频焦点申请与打断响应统一由本服务接管，支持“同时播放”免重建热切换。
+        handleAudioSessionActivation: false,
+        handleInterruptions: false,
       );
     } else {
       _player = AudioPlayer();
     }
+    _setupAudioFocusAndNoisyHandling();
   }
 
   @visibleForTesting
@@ -49,10 +76,17 @@ class AudioPlayerService {
     AudioPlayer player, {
     List<AudioTrack> queue = const [],
     math.Random? shuffleRandom,
-  }) : _shuffleRandom = shuffleRandom ?? math.Random() {
+    this._isAndroidForTesting,
+    AudioFocusSession? focusSession,
+    Stream<void>? noisyEventStream,
+    this._simultaneousPlaybackLoader,
+  }) : _shuffleRandom = shuffleRandom ?? math.Random(),
+       _audioFocusSession = focusSession,
+       _noisyEventStreamForTesting = noisyEventStream {
     _player = player;
     _queue.addAll(queue);
     _setupPlayerListeners();
+    _setupAudioFocusAndNoisyHandling();
   }
 
   late final AudioPlayer _player;
@@ -129,6 +163,39 @@ class AudioPlayerService {
   double _userVolume = 1;
   double _audioGainDecibels = AudioGainSettings.defaultDecibels;
   bool _audioPassthroughEnabled = false;
+
+  // 允许与其他应用同时播放（仅 Android）：开启时不申请也不响应音频焦点。
+  static const String simultaneousPlaybackPreferenceKey =
+      'audio_simultaneous_playback_enabled';
+  static const MethodChannel _noisyChannel = MethodChannel(
+    'com.meteor.kikoeruflutter/audio_noisy',
+  );
+  static const double _duckVolumeFactor = 0.5;
+
+  bool _allowSimultaneousPlayback = false;
+  bool _audioFocusHeld = false;
+  Future<bool>? _audioFocusRequestInFlight;
+  bool _playInterrupted = false;
+  int _interruptedPauseGeneration = -1;
+  double _focusDuckFactor = 1.0;
+  int _simultaneousPlaybackSettingGeneration = 0;
+  Future<void>? _simultaneousPlaybackPrefLoad;
+
+  AudioFocusSession? _audioFocusSession;
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSubscription;
+  StreamSubscription<void>? _noisySubscription;
+  bool _noisyChannelHandlerAttached = false;
+  bool? _isAndroidForTesting;
+  Stream<void>? _noisyEventStreamForTesting;
+  Future<bool> Function()? _simultaneousPlaybackLoader;
+
+  bool get _isAndroidAudioTarget => _isAndroidForTesting ?? Platform.isAndroid;
+  bool get _hasRealAndroidAudioPlugins =>
+      _isAndroidForTesting == null && Platform.isAndroid;
+
+  /// 当前是否开启了“允许与其他应用同时播放”（非 Android 平台始终为 false）。
+  bool get allowSimultaneousPlayback =>
+      _isAndroidAudioTarget && _allowSimultaneousPlayback;
 
   // Stream controllers
   final StreamController<List<AudioTrack>> _queueController =
@@ -265,6 +332,257 @@ class AudioPlayerService {
         '[AudioPlayerService] Error updating AudioSession: $e',
       );
     }
+  }
+
+  void _setupAudioFocusAndNoisyHandling() {
+    if (!_isAndroidAudioTarget) return;
+
+    final focusSession =
+        _audioFocusSession ??
+        (_hasRealAndroidAudioPlugins ? _AudioSessionFocusSession() : null);
+    if (focusSession != null) {
+      _audioFocusSession = focusSession;
+      _interruptionSubscription = focusSession.interruptionEventStream.listen(
+        _handleAudioInterruption,
+        onError: (Object e) {
+          _log.captureOutput(
+            '[AudioPlayerService] Interruption stream error: $e',
+          );
+        },
+      );
+    }
+
+    final injectedNoisyStream = _noisyEventStreamForTesting;
+    if (injectedNoisyStream != null) {
+      _noisySubscription = injectedNoisyStream.listen(
+        (_) => _handleBecomingNoisy(),
+      );
+    } else if (_hasRealAndroidAudioPlugins) {
+      _noisyChannelHandlerAttached = true;
+      _noisyChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onBecomingNoisy') {
+          _handleBecomingNoisy();
+        }
+      });
+      unawaited(
+        _noisyChannel.invokeMethod<void>('startListening').catchError((
+          Object e,
+        ) {
+          _log.captureOutput(
+            '[AudioPlayerService] Failed to start noisy receiver: $e',
+          );
+        }),
+      );
+    }
+  }
+
+  /// 更新是否允许与其他应用同时播放（仅 Android 生效）。
+  /// 开启时释放已持有的音频焦点并忽略打断；关闭时若正在播放则重新获取焦点。
+  Future<void> updateSimultaneousPlaybackEnabled(bool enabled) async {
+    if (!_isAndroidAudioTarget) return;
+    _log.captureOutput(
+      '[AudioPlayerService] Simultaneous playback update: enabled=$enabled, playing=${_player.playing}',
+    );
+    _simultaneousPlaybackSettingGeneration++;
+    // 显式调用优先于尚未完成的冷启动读取，避免旧值回写覆盖。
+    _simultaneousPlaybackPrefLoad ??= Future.value();
+    await _applySimultaneousPlaybackSetting(enabled);
+  }
+
+  Future<void> _ensureSimultaneousPlaybackPreferenceLoaded() {
+    if (!_isAndroidAudioTarget) return Future.value();
+    return _simultaneousPlaybackPrefLoad ??=
+        _loadSimultaneousPlaybackPreference();
+  }
+
+  Future<void> _loadSimultaneousPlaybackPreference() async {
+    final generation = _simultaneousPlaybackSettingGeneration;
+    bool? loadedValue;
+    try {
+      final loader = _simultaneousPlaybackLoader;
+      if (loader != null) {
+        loadedValue = await loader();
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        loadedValue =
+            prefs.getBool(simultaneousPlaybackPreferenceKey) ?? false;
+      }
+    } catch (e) {
+      _log.captureOutput(
+        '[AudioPlayerService] Failed to load simultaneous playback setting: $e',
+      );
+    }
+    if (loadedValue == null ||
+        generation != _simultaneousPlaybackSettingGeneration) {
+      return;
+    }
+    await _applySimultaneousPlaybackSetting(loadedValue);
+  }
+
+  Future<void> _applySimultaneousPlaybackSetting(bool enabled) async {
+    if (!_isAndroidAudioTarget) return;
+    final changed = _allowSimultaneousPlayback != enabled;
+    _allowSimultaneousPlayback = enabled;
+
+    if (enabled) {
+      _playInterrupted = false;
+      final wasDucked = _focusDuckFactor != 1.0;
+      _focusDuckFactor = 1.0;
+      if (_audioFocusHeld) {
+        await _abandonAudioFocus();
+      }
+      if (changed || wasDucked) {
+        await _applyOutputLevel();
+      }
+    } else if (_player.playing && !_audioFocusHeld) {
+      await _requestAudioFocus();
+    }
+  }
+
+  Future<bool> _requestAudioFocus() {
+    if (_audioFocusHeld) return Future.value(true);
+    final session = _audioFocusSession;
+    if (session == null) return Future.value(true);
+    return _audioFocusRequestInFlight ??= () async {
+      try {
+        final granted = await session.setActive(true);
+        _log.captureOutput(
+          '[AudioPlayerService] Audio focus request result: $granted',
+        );
+        if (granted) {
+          _audioFocusHeld = true;
+        } else {
+          _log.captureOutput(
+            '[AudioPlayerService] Audio focus request was denied.',
+          );
+        }
+        return granted;
+      } catch (e) {
+        _log.captureOutput(
+          '[AudioPlayerService] Failed to request audio focus: $e',
+        );
+        return false;
+      } finally {
+        _audioFocusRequestInFlight = null;
+      }
+    }();
+  }
+
+  Future<void> _abandonAudioFocus() async {
+    if (!_audioFocusHeld) return;
+    _audioFocusHeld = false;
+    final session = _audioFocusSession;
+    if (session == null) return;
+    try {
+      await session.setActive(false);
+      _log.captureOutput(
+        '[AudioPlayerService] Audio focus abandoned',
+      );
+    } catch (e) {
+      _log.captureOutput(
+        '[AudioPlayerService] Failed to abandon audio focus: $e',
+      );
+    }
+  }
+
+  void _handleAudioInterruption(AudioInterruptionEvent event) {
+    if (!_isAndroidAudioTarget) return;
+    _log.captureOutput(
+      '[AudioPlayerService] Interruption begin=${event.begin} type=${event.type} '
+      'mix=$_allowSimultaneousPlayback playing=${_player.playing} '
+      'pauseGen=$_pauseGeneration interrupted=$_playInterrupted',
+    );
+    if (_allowSimultaneousPlayback) return;
+
+    if (event.begin) {
+      switch (event.type) {
+        case AudioInterruptionType.duck:
+          _playInterrupted = false;
+          _focusDuckFactor = _duckVolumeFactor;
+          unawaited(_applyOutputLevel());
+          break;
+        case AudioInterruptionType.pause:
+          if (_player.playing) {
+            _interruptedPauseGeneration = _pauseGeneration + 1;
+            _playInterrupted = true;
+            // pause() 会将 _focusDuckFactor 归 1 并恢复音量；焦点在暂停时保留，
+            // 确保 transient 打断结束后仍能收到焦点恢复回调。
+            unawaited(pause());
+          } else {
+            _focusDuckFactor = 1.0;
+            unawaited(_applyOutputLevel());
+          }
+          break;
+        case AudioInterruptionType.unknown:
+          // AUDIOFOCUS_LOSS（永久丢失）：原生侧已放弃焦点，暂停且不自动续播。
+          // 清掉本地持有标记，确保下次 play() 会重新申请焦点。
+          _audioFocusHeld = false;
+          _playInterrupted = false;
+          if (_player.playing) {
+            unawaited(pause());
+          } else {
+            _focusDuckFactor = 1.0;
+            unawaited(_applyOutputLevel());
+          }
+          break;
+      }
+      return;
+    }
+
+    switch (event.type) {
+      case AudioInterruptionType.duck:
+        _focusDuckFactor = 1.0;
+        _playInterrupted = false;
+        unawaited(_applyOutputLevel());
+        break;
+      case AudioInterruptionType.pause:
+        _focusDuckFactor = 1.0;
+        final shouldResume =
+            _playInterrupted &&
+            _interruptedPauseGeneration == _pauseGeneration;
+        _log.captureOutput(
+          '[AudioPlayerService] Interruption end-pause shouldResume=$shouldResume '
+          '(interrupted=$_playInterrupted, intGen=$_interruptedPauseGeneration, gen=$_pauseGeneration)',
+        );
+        _playInterrupted = false;
+        if (shouldResume) {
+          unawaited(_resumeAfterInterruption(_pauseGeneration));
+        } else {
+          unawaited(_applyOutputLevel());
+        }
+        break;
+      case AudioInterruptionType.unknown:
+        _focusDuckFactor = 1.0;
+        _playInterrupted = false;
+        unawaited(_applyOutputLevel());
+        break;
+    }
+  }
+
+  Future<void> _resumeAfterInterruption(int expectedPauseGeneration) async {
+    await _applyOutputLevel();
+    if (_allowSimultaneousPlayback ||
+        _pauseGeneration != expectedPauseGeneration ||
+        _player.playing) {
+      _log.captureOutput(
+        '[AudioPlayerService] Resume vetoed: mix=$_allowSimultaneousPlayback, '
+        'gen=$_pauseGeneration expected=$expectedPauseGeneration playing=${_player.playing}',
+      );
+      return;
+    }
+    _log.captureOutput(
+      '[AudioPlayerService] Resuming after interruption: calling play()',
+    );
+    await play();
+  }
+
+  void _handleBecomingNoisy() {
+    if (!_isAndroidAudioTarget || !_player.playing) return;
+    _log.captureOutput(
+      '[AudioPlayerService] Audio becoming noisy, pausing playback.',
+    );
+    _playInterrupted = false;
+    unawaited(pause());
   }
 
   void _setupPlayerListeners() {
@@ -851,6 +1169,19 @@ class AudioPlayerService {
       _startCompletionCheckTimer();
     }
 
+    if (_isAndroidAudioTarget) {
+      // 兜底确保冷启动时通知栏/媒体按钮触发的首次 play 已读取最新开关值。
+      await _ensureSimultaneousPlaybackPreferenceLoaded();
+      if (request != _loadGeneration || pause != _pauseGeneration) return;
+      if (!_allowSimultaneousPlayback) {
+        final focusGranted = await _requestAudioFocus();
+        if (request != _loadGeneration || pause != _pauseGeneration) return;
+        // 非混播模式下未拿到焦点（如通话独占）不起播，避免意外外放叠音。
+        if (!focusGranted) return;
+      }
+    }
+    _playInterrupted = false;
+
     final playback = _player.play();
     _updatePlaybackState();
     if (_hapticsEnabled) {
@@ -884,7 +1215,10 @@ class AudioPlayerService {
 
   Future<void> pause() async {
     _pauseGeneration++;
+    final wasDucked = _focusDuckFactor != 1.0;
+    _focusDuckFactor = 1.0;
     await _player.pause();
+    if (wasDucked) await _applyOutputLevel();
     _updatePlaybackState();
     await _hapticsService.pause();
     await persistPlaybackPosition();
@@ -892,10 +1226,17 @@ class AudioPlayerService {
 
   Future<void> stop() async {
     _pauseGeneration++;
+    _playInterrupted = false;
+    final wasDucked = _focusDuckFactor != 1.0;
+    _focusDuckFactor = 1.0;
     await _player.stop();
+    if (wasDucked) await _applyOutputLevel();
     _updatePlaybackState();
     await _hapticsService.stop();
     await persistPlaybackPosition();
+    if (_isAndroidAudioTarget) {
+      await _abandonAudioFocus();
+    }
   }
 
   Future<void> seek(Duration position) async {
@@ -1315,16 +1656,20 @@ class AudioPlayerService {
         await enhancer.setTargetGain(math.max(gainDecibels, 0));
         await enhancer.setEnabled(gainDecibels > 0);
       }
-      final effectiveVolume = gainDecibels < 0
-          ? _userVolume * AudioGainSettings.linearMultiplier(gainDecibels)
-          : _userVolume;
+      final effectiveVolume =
+          (gainDecibels < 0
+              ? _userVolume * AudioGainSettings.linearMultiplier(gainDecibels)
+              : _userVolume) *
+          _focusDuckFactor;
       await _player.setVolume(effectiveVolume);
       return;
     }
 
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       final effectiveVolume =
-          _userVolume * AudioGainSettings.linearMultiplier(gainDecibels);
+          _userVolume *
+          AudioGainSettings.linearMultiplier(gainDecibels) *
+          _focusDuckFactor;
       await _player.setVolume(effectiveVolume);
       return;
     }
@@ -1333,7 +1678,8 @@ class AudioPlayerService {
     // reliable. Ignore positive values instead of pretending they work.
     final effectiveVolume =
         _userVolume *
-        AudioGainSettings.linearMultiplier(math.min(gainDecibels, 0));
+        AudioGainSettings.linearMultiplier(math.min(gainDecibels, 0)) *
+        _focusDuckFactor;
     await _player.setVolume(effectiveVolume);
   }
 
@@ -1394,6 +1740,22 @@ class AudioPlayerService {
   // Cleanup
   Future<void> dispose() async {
     ++_loadGeneration;
+    await _interruptionSubscription?.cancel();
+    _interruptionSubscription = null;
+    await _noisySubscription?.cancel();
+    _noisySubscription = null;
+    if (_noisyChannelHandlerAttached) {
+      _noisyChannelHandlerAttached = false;
+      _noisyChannel.setMethodCallHandler(null);
+      try {
+        await _noisyChannel.invokeMethod<void>('stopListening');
+      } catch (_) {
+        // Platform cleanup is best-effort during teardown.
+      }
+    }
+    if (_isAndroidAudioTarget) {
+      await _abandonAudioFocus();
+    }
     await persistPlaybackPosition();
     _completionCheckTimer?.cancel();
     await _hapticsService.stop();

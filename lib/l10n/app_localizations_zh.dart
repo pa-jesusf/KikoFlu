@@ -1137,6 +1137,13 @@ class SZh extends S {
   String get audioPassthroughDisabled => '已关闭音频直通模式';
 
   @override
+  String get allowSimultaneousPlayback => '允许与其他应用同时播放';
+
+  @override
+  String get allowSimultaneousPlaybackDesc =>
+      '开启后不抢占也不被其他应用音频打断；来电时可能叠音，拔耳机会自动暂停';
+
+  @override
   String get tagVoteSupport => '支持';
 
   @override
@@ -4842,6 +4849,13 @@ class SZhHant extends SZh {
 
   @override
   String get audioPassthroughDisabled => '已關閉音訊直通模式';
+
+  @override
+  String get allowSimultaneousPlayback => '允許與其他應用同時播放';
+
+  @override
+  String get allowSimultaneousPlaybackDesc =>
+      '開啟後不搶佔也不被其他應用音訊打斷；來電時可能疊音，拔耳機會自動暫停';
 
   @override
   String get tagVoteSupport => '支持';

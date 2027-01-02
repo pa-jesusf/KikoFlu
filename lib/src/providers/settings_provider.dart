@@ -1193,6 +1193,49 @@ final audioPassthroughProvider =
   return AudioPassthroughNotifier();
 });
 
+/// 允许与其他应用同时播放（仅 Android 生效，默认关闭）
+class AllowSimultaneousPlaybackNotifier extends StateNotifier<bool> {
+  // 与 AudioPlayerService.simultaneousPlaybackPreferenceKey 保持一致
+  static const String preferenceKey = 'audio_simultaneous_playback_enabled';
+
+  late final Future<void> _ready;
+  bool _changedLocally = false;
+
+  AllowSimultaneousPlaybackNotifier() : super(false) {
+    _ready = _loadPreference();
+  }
+
+  /// 首次从 SharedPreferences 读取完成时完成，供测试或初始化等待。
+  Future<void> get ready => _ready;
+
+  Future<void> _loadPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || _changedLocally) return;
+      state = prefs.getBool(preferenceKey) ?? false;
+    } catch (e) {
+      if (!mounted || _changedLocally) return;
+      state = false;
+    }
+  }
+
+  Future<void> toggle(bool enabled) async {
+    _changedLocally = true;
+    state = enabled;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(preferenceKey, enabled);
+    } catch (e) {
+      // ignore
+    }
+  }
+}
+
+final allowSimultaneousPlaybackProvider =
+    StateNotifierProvider<AllowSimultaneousPlaybackNotifier, bool>((ref) {
+  return AllowSimultaneousPlaybackNotifier();
+});
+
 /// 默认排序设置
 class DefaultSortNotifier extends StateNotifier<DefaultSortState> {
   static const String _orderKey = 'default_sort_order';

@@ -391,6 +391,8 @@
   "exclusiveModeEnabled": "Эксклюзивный режим включён (применится после перезапуска)",
   "audioPassthroughEnabled": "Режим аудио-прохода включён",
   "audioPassthroughDisabled": "Режим аудио-прохода отключён",
+  "allowSimultaneousPlayback": "Одновременно с другими приложениями",
+  "allowSimultaneousPlaybackDesc": "Не ставить на паузу из-за других приложений. Звонки могут накладываться на звук; при отключении наушников воспроизведение приостановится.",
 
   "tagVoteSupport": "За",
   "tagVoteOppose": "Против",

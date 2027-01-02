@@ -1181,6 +1181,13 @@ class SRu extends S {
   String get audioPassthroughDisabled => 'Режим аудио-прохода отключён';
 
   @override
+  String get allowSimultaneousPlayback => 'Одновременно с другими приложениями';
+
+  @override
+  String get allowSimultaneousPlaybackDesc =>
+      'Не ставить на паузу из-за других приложений. Звонки могут накладываться на звук; при отключении наушников воспроизведение приостановится.';
+
+  @override
   String get tagVoteSupport => 'За';
 
   @override

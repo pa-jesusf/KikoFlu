@@ -1177,6 +1177,14 @@ class SEn extends S {
   String get audioPassthroughDisabled => 'Audio passthrough mode disabled';
 
   @override
+  String get allowSimultaneousPlayback =>
+      'Allow simultaneous playback with other apps';
+
+  @override
+  String get allowSimultaneousPlaybackDesc =>
+      'Do not pause for or get interrupted by other apps. Calls may overlap audio; unplugging headphones pauses playback.';
+
+  @override
   String get tagVoteSupport => 'Support';
 
   @override

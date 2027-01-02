@@ -391,6 +391,8 @@
   "exclusiveModeEnabled": "已開啟獨佔模式（重新啟動後生效）",
   "audioPassthroughEnabled": "已開啟音訊直通模式",
   "audioPassthroughDisabled": "已關閉音訊直通模式",
+  "allowSimultaneousPlayback": "允許與其他應用同時播放",
+  "allowSimultaneousPlaybackDesc": "開啟後不搶佔也不被其他應用音訊打斷；來電時可能疊音，拔耳機會自動暫停",
 
   "tagVoteSupport": "支持",
   "tagVoteOppose": "反對",
